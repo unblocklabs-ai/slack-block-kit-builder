@@ -8,7 +8,6 @@ const plugin = {
 
   register(api) {
     if (!api || typeof api.on !== 'function') return;
-    if (api.registrationMode && api.registrationMode !== 'full') return;
 
     const handler = createBlockKitGuard({
       pluginConfig: api.pluginConfig,

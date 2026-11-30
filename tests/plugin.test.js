@@ -131,16 +131,8 @@ test('soft mrkdwn warnings pass by default and block when configured in blockWar
   assert.match(res.blockReason, /MRKDWN_DOUBLE_ASTERISK/);
 });
 
-test('plugin.register attaches before_tool_call only in full registrationMode', () => {
+test('plugin.register attaches before_tool_call handler', () => {
   const calls = [];
-  plugin.register({
-    registrationMode: 'metadata',
-    on(name, fn) {
-      calls.push({ name, fn });
-    }
-  });
-  assert.equal(calls.length, 0);
-
   plugin.register({
     registrationMode: 'full',
     on(name, fn) {
@@ -149,6 +141,67 @@ test('plugin.register attaches before_tool_call only in full registrationMode', 
   });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].name, 'before_tool_call');
+});
+
+test('OpenClaw presentation with raw Slack header block is blocked with actionable hint', () => {
+  const { dir, file } = makeTempAuditPath();
+  try {
+    const guard = createBlockKitGuard({ pluginConfig: { auditLogPath: file } });
+    const res = guard(
+      {
+        toolName: 'message',
+        params: {
+          action: 'send',
+          message: 'Fallback',
+          presentation: {
+            blocks: [{ type: 'header', text: { type: 'mrkdwn', text: '*Guard Test*' } }]
+          }
+        }
+      },
+      { channelId: 'slack' }
+    );
+    assert.equal(res?.block, true);
+    assert.match(res.blockReason, /PRESENTATION_RAW_SLACK_BLOCK/);
+    assert.match(res.blockReason, /presentation\.title/);
+
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(lines[0].verdict, 'blocked');
+    assert.deepEqual(lines[0].errorCodes, ['PRESENTATION_RAW_SLACK_BLOCK']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('valid OpenClaw presentation passes and logs mrkdwn warnings when present', () => {
+  const { dir, file } = makeTempAuditPath();
+  try {
+    const guard = createBlockKitGuard({ pluginConfig: { auditLogPath: file } });
+    const res = guard(
+      {
+        toolName: 'message',
+        params: {
+          action: 'send',
+          message: 'Guard Test',
+          presentation: {
+            title: 'Guard Test',
+            blocks: [
+              { type: 'text', text: '*api-gateway* is live.' },
+              { type: 'context', text: 'Checked by **Fred**' }
+            ]
+          }
+        }
+      },
+      { channelId: 'slack' }
+    );
+    assert.equal(res, undefined);
+
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(lines[0].verdict, 'warn');
+    assert.equal(lines[0].blocks, 3);
+    assert.deepEqual(lines[0].warningCodes, ['MRKDWN_DOUBLE_ASTERISK']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('bundled skill CLI validate.mjs validates stdin JSON and returns previewUrl', () => {
