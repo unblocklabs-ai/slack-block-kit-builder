@@ -5,21 +5,35 @@
 
 export const KNOWN_BLOCK_TYPES = new Set([
   'actions',
+  'alert',
+  'auth_provider',
   'call',
+  'card',
+  'carousel',
+  'container',
   'context',
+  'context_actions',
+  'data_table',
   'divider',
   'file',
   'header',
   'image',
   'input',
   'markdown',
+  'plan',
   'rich_text',
   'section',
   'table',
+  'task_card',
   'video'
 ]);
 
-const KNOWN_ACTION_ELEMENTS = new Set([
+export const KNOWN_CONTEXT_ACTION_ELEMENTS = new Set([
+  'feedback_buttons',
+  'icon_button'
+]);
+
+export const KNOWN_ACTION_ELEMENTS = new Set([
   'button',
   'checkboxes',
   'datepicker',
@@ -41,7 +55,7 @@ const KNOWN_ACTION_ELEMENTS = new Set([
   'workflow_button'
 ]);
 
-const KNOWN_INPUT_ELEMENTS = new Set([
+export const KNOWN_INPUT_ELEMENTS = new Set([
   ...KNOWN_ACTION_ELEMENTS,
   'plain_text_input',
   'email_text_input',
@@ -50,7 +64,7 @@ const KNOWN_INPUT_ELEMENTS = new Set([
   'file_input'
 ]);
 
-const KNOWN_ACCESSORY_ELEMENTS = new Set([
+export const KNOWN_ACCESSORY_ELEMENTS = new Set([
   'button',
   'checkboxes',
   'datepicker',
@@ -69,6 +83,32 @@ const KNOWN_ACCESSORY_ELEMENTS = new Set([
   'channels_select',
   'timepicker',
   'workflow_button'
+]);
+
+export const KNOWN_RICH_TEXT_ELEMENTS = new Set([
+  'broadcast',
+  'channel',
+  'color',
+  'date',
+  'emoji',
+  'link',
+  'rich_text_list',
+  'rich_text_preformatted',
+  'rich_text_quote',
+  'rich_text_section',
+  'team',
+  'text',
+  'user',
+  'usergroup'
+]);
+
+export const KNOWN_ELEMENT_TYPES = new Set([
+  ...KNOWN_ACTION_ELEMENTS,
+  ...KNOWN_INPUT_ELEMENTS,
+  ...KNOWN_ACCESSORY_ELEMENTS,
+  ...KNOWN_CONTEXT_ACTION_ELEMENTS,
+  ...KNOWN_RICH_TEXT_ELEMENTS,
+  'url'
 ]);
 
 /**
@@ -755,6 +795,87 @@ function validateBlock(block, path, { surface, blockIds, actionIds, state, error
           code: 'TEXT_TOO_LONG',
           path: `${path}.text`,
           message: `Markdown block exceeds 12,000 characters (got ${block.text.length}).`
+        });
+      }
+      break;
+
+    case 'context_actions':
+      if (!Array.isArray(block.elements) || block.elements.length === 0) {
+        errors.push({
+          code: 'CONTEXT_ACTIONS_MISSING_ELEMENTS',
+          path: `${path}.elements`,
+          message: 'context_actions block requires a non-empty "elements" array.'
+        });
+      } else {
+        if (block.elements.length > 5) {
+          errors.push({
+            code: 'TOO_MANY_CONTEXT_ACTIONS',
+            path: `${path}.elements`,
+            message: `context_actions allows at most 5 elements (got ${block.elements.length}).`
+          });
+        }
+        block.elements.forEach((el, i) => {
+          validateElement(el, `${path}.elements[${i}]`, {
+            allowedSet: KNOWN_CONTEXT_ACTION_ELEMENTS,
+            actionIds,
+            errors,
+            warnings
+          });
+        });
+      }
+      break;
+
+    case 'plan':
+      if (typeof block.title !== 'string' || block.title.length === 0) {
+        errors.push({
+          code: 'PLAN_MISSING_TITLE',
+          path: `${path}.title`,
+          message: 'Plan block requires a non-empty string "title".'
+        });
+      }
+      if (block.tasks !== undefined && !Array.isArray(block.tasks)) {
+        errors.push({
+          code: 'PLAN_INVALID_TASKS',
+          path: `${path}.tasks`,
+          message: 'Plan block "tasks" must be an array of task_card blocks.'
+        });
+      } else if (Array.isArray(block.tasks)) {
+        block.tasks.forEach((task, i) => {
+          validateBlock(task, `${path}.tasks[${i}]`, {
+            surface,
+            blockIds,
+            actionIds,
+            state,
+            errors,
+            warnings
+          });
+        });
+      }
+      break;
+
+    case 'task_card':
+      if (typeof block.task_id !== 'string' || block.task_id.length === 0) {
+        errors.push({
+          code: 'TASK_CARD_MISSING_ID',
+          path: `${path}.task_id`,
+          message: 'task_card block requires a non-empty string "task_id".'
+        });
+      }
+      if (typeof block.title !== 'string' || block.title.length === 0) {
+        errors.push({
+          code: 'TASK_CARD_MISSING_TITLE',
+          path: `${path}.title`,
+          message: 'task_card block requires a non-empty string "title".'
+        });
+      }
+      if (
+        block.status !== undefined &&
+        !['pending', 'in_progress', 'complete', 'error'].includes(block.status)
+      ) {
+        errors.push({
+          code: 'TASK_CARD_INVALID_STATUS',
+          path: `${path}.status`,
+          message: `task_card status must be pending, in_progress, complete, or error (got "${block.status}").`
         });
       }
       break;

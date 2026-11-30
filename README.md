@@ -48,12 +48,32 @@ const report = await page.evaluate(() => window.__BLOCKKIT_REPORT__);
 await page.locator('#slack-preview-root').screenshot({ path: 'slack-preview.png' });
 ```
 
+## OpenClaw Plugin (`slack-blockkit-guard`)
+
+This repo also ships a zero-dependency OpenClaw plugin ([openclaw.plugin.json](./openclaw.plugin.json), [plugin/index.js](./plugin/index.js)) + bundled [`slack-block-kit`](./skills/slack-block-kit/SKILL.md) skill:
+
+- **Zero overhead on plain-text Slack replies**: hooks `before_tool_call` on Slack tools (`message` targeting Slack or `slack*` tools) and immediately no-ops unless `blocks`, `attachments`, or `view` is present.
+- **Pre-send safety net**: blocks hard Slack API schema errors before calling Slack, returning actionable error codes, fix hints, and a ready-to-open `?preview=1#...` link.
+- **Privacy-safe telemetry**: appends metadata-only JSONL records (verdict, block count, error/warning codes — never message content) to `~/.openclaw/audits/slack-blockkit-guard.jsonl`.
+
+Install on an OpenClaw host:
+
+```bash
+openclaw plugins install https://github.com/unblocklabs-ai/slack-block-kit-builder.git
+openclaw plugins enable slack-blockkit-guard
+```
+
+## Slack API Drift Watcher
+
+A weekly GitHub Action ([slack-types-drift.yml](./.github/workflows/slack-types-drift.yml)) checks [core/validator.js](./core/validator.js) against Slack's official `@slack/types@latest` npm declarations via `npm run drift` and opens/updates a `slack-api-drift` issue whenever Slack adds new block or element types.
+
 ## Local development & tests
 
 Zero install required — just Node.js (for running unit tests) and any static HTTP server:
 
 ```bash
 npm test          # runs node --test tests/*.test.js
+npm run drift     # checks block & element parity against @slack/types@latest
 npm run serve     # serves on http://localhost:8787
 ```
 

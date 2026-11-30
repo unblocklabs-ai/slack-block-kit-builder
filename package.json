@@ -1,12 +1,49 @@
 {
   "name": "@unblocklabs/slack-block-kit-builder",
   "version": "0.1.0",
-  "description": "Zero-dependency, static, agent-first open-source Slack Block Kit Builder with schema validation and mrkdwn linting.",
+  "description": "Zero-dependency, static, agent-first open-source Slack Block Kit Builder with schema validation, mrkdwn linting, Slack API drift watcher, and OpenClaw pre-send guard plugin.",
   "type": "module",
-  "private": true,
+  "main": "./plugin/index.js",
+  "exports": {
+    ".": "./plugin/index.js",
+    "./validator": "./core/validator.js",
+    "./renderer": "./core/renderer.js",
+    "./mrkdwn": "./core/mrkdwn.js",
+    "./url-state": "./core/url-state.js"
+  },
+  "openclaw": {
+    "extensions": [
+      "./plugin/index.js"
+    ],
+    "runtimeExtensions": [
+      "./plugin/index.js"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.4.22",
+      "minGatewayVersion": ">=2026.4.22"
+    }
+  },
+  "files": [
+    "core/",
+    "plugin/",
+    "skills/",
+    "openclaw.plugin.json",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "drift": "node scripts/check-slack-types-drift.mjs",
     "serve": "python3 -m http.server 8787"
   },
-  "license": "MIT"
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "author": "Unblock Labs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unblocklabs-ai/slack-block-kit-builder.git"
+  },
+  "homepage": "https://unblocklabs-ai.github.io/slack-block-kit-builder/"
 }

@@ -512,6 +512,84 @@ export function renderBlock(block, idx) {
     case 'markdown':
       return `<div class="sk-block sk-markdown" ${blockAttr}>${renderStandardMarkdown(block.text ?? '')}</div>`;
 
+    case 'context_actions': {
+      const items = (block.elements || [])
+        .map((el) => {
+          if (el?.type === 'feedback_buttons') {
+            const pos = el.positive_button?.text?.text || '👍';
+            const neg = el.negative_button?.text?.text || '👎';
+            return `<span class="sk-feedback-group"><button type="button" class="sk-btn sk-btn-xs" data-action-id="${escapeHtml(el.action_id || 'feedback')}">${escapeHtml(pos)}</button><button type="button" class="sk-btn sk-btn-xs" data-action-id="${escapeHtml(el.action_id || 'feedback')}">${escapeHtml(neg)}</button></span>`;
+          }
+          if (el?.type === 'icon_button') {
+            return `<button type="button" class="sk-btn sk-btn-xs" data-action-id="${escapeHtml(el.action_id || 'icon_button')}">${escapeHtml(el.text?.text || el.icon || '•')}</button>`;
+          }
+          return '';
+        })
+        .join('');
+      return `<div class="sk-block sk-context-actions" ${blockAttr}>${items}</div>`;
+    }
+
+    case 'plan': {
+      const tasks = Array.isArray(block.tasks)
+        ? block.tasks.map((t, i) => renderBlock(t, i)).join('')
+        : '';
+      return `
+        <div class="sk-block sk-plan" ${blockAttr}>
+          <div class="sk-plan-title">${escapeHtml(block.title || 'Plan')}</div>
+          <div class="sk-plan-tasks">${tasks}</div>
+        </div>
+      `;
+    }
+
+    case 'task_card': {
+      const statusIcons = {
+        pending: '○',
+        in_progress: '◐',
+        complete: '●',
+        error: '✕'
+      };
+      const status = block.status || 'pending';
+      const icon = statusIcons[status] || '○';
+      const details = block.details ? renderBlock(block.details, 0) : '';
+      const output = block.output ? renderBlock(block.output, 1) : '';
+      return `
+        <div class="sk-block sk-task-card sk-task-${escapeHtml(status)}" ${blockAttr}>
+          <div class="sk-task-head">
+            <span class="sk-task-icon" aria-hidden="true">${icon}</span>
+            <span class="sk-task-title">${escapeHtml(block.title || 'Task')}</span>
+            <span class="sk-task-status">${escapeHtml(status)}</span>
+          </div>
+          ${details ? `<div class="sk-task-details">${details}</div>` : ''}
+          ${output ? `<div class="sk-task-output">${output}</div>` : ''}
+        </div>
+      `;
+    }
+
+    case 'alert':
+    case 'card':
+    case 'carousel':
+    case 'container':
+    case 'data_table':
+    case 'auth_provider': {
+      const titleText =
+        typeof block.title === 'string'
+          ? escapeHtml(block.title)
+          : block.title
+            ? renderTextObj(block.title)
+            : escapeHtml(block.type);
+      const innerBlocks = Array.isArray(block.blocks)
+        ? block.blocks.map((b, i) => renderBlock(b, i)).join('')
+        : Array.isArray(block.elements)
+          ? block.elements.map((b, i) => renderBlock(b, i)).join('')
+          : '';
+      return `
+        <div class="sk-block sk-generic-card" ${blockAttr}>
+          <div class="sk-generic-card-head">${titleText} <span class="sk-app-badge">${escapeHtml(block.type)}</span></div>
+          ${innerBlocks}
+        </div>
+      `;
+    }
+
     case 'video': {
       const titleText = renderTextObj(block.title);
       const titleUrl = block.title_url && isSafeUrl(block.title_url) ? block.title_url : null;
