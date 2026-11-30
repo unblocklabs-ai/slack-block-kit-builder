@@ -662,8 +662,8 @@
 }
 
 .sk-mention {
-  display: inline-block;
-  padding: 0 3px;
+  display: inline;
+  padding: 0 2px;
   border-radius: 3px;
   background: var(--sk-mention-bg);
   color: var(--sk-mention-fg);

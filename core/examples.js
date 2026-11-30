@@ -7,7 +7,6 @@ export const EXAMPLES = [
     id: 'agent-deploy',
     name: 'Agent Deploy Status',
     payload: {
-      text: 'Production deploy succeeded for api-gateway (v2.14.0)',
       blocks: [
         {
           type: 'header',
@@ -133,7 +132,6 @@ export const EXAMPLES = [
     id: 'table-and-rich-text',
     name: 'Table & Rich Text Report',
     payload: {
-      text: 'Weekly Agent Fleet Summary',
       blocks: [
         {
           type: 'header',
@@ -215,7 +213,6 @@ export const EXAMPLES = [
     id: 'incident-attachment',
     name: 'Incident Alert (Attachment)',
     payload: {
-      text: 'P2 Alert: Elevated 5xx rate on checkout-api',
       attachments: [
         {
           color: 'danger',

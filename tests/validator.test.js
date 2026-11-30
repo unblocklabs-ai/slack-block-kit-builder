@@ -27,7 +27,16 @@ test('broken-agent-demo catches expected schema errors and LLM mrkdwn warnings',
   assert.ok(warnCodes.has('MRKDWN_HEADING'));
   assert.ok(warnCodes.has('MRKDWN_DOUBLE_TILDE'));
   assert.ok(warnCodes.has('MRKDWN_HTML_TAG'));
-  assert.ok(warnCodes.has('MISSING_FALLBACK_TEXT'));
+  assert.ok(!warnCodes.has('MISSING_FALLBACK_TEXT'), 'Pure blocks payload should not warn on missing fallback text');
+
+  const envelopeReport = validatePayload({
+    channel: 'C01OPS',
+    blocks: [{ type: 'divider' }]
+  });
+  assert.ok(
+    envelopeReport.warnings.some((w) => w.code === 'MISSING_FALLBACK_TEXT'),
+    'chat.postMessage envelope without fallback text should warn'
+  );
 });
 
 test('validator ignores markdown-like syntax inside code fences and inline code', () => {

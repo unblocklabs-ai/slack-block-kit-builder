@@ -17,6 +17,18 @@ test('Slack-compatible hash encode/decode round-trips cleanly', async () => {
 
   const official = buildOfficialSlackBuilderUrl(payload);
   assert.equal(official, `https://app.slack.com/block-kit-builder/${hash}`);
+
+  const chatPostMsg = {
+    channel: 'C123',
+    text: 'Fallback text rejected by Slack Builder web UI',
+    blocks: payload.blocks
+  };
+  const officialStripped = buildOfficialSlackBuilderUrl(chatPostMsg);
+  assert.equal(
+    officialStripped,
+    `https://app.slack.com/block-kit-builder/${hash}`,
+    'Open in Slack strips chat.postMessage envelope keys like text/channel'
+  );
 });
 
 test('gzip compressed hash (#gz=) round-trips cleanly', async () => {

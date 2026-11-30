@@ -12,8 +12,58 @@ export function encodeSlackHash(payloadOrString) {
   return `#${encodeURIComponent(json)}`;
 }
 
+const SLACK_BUILDER_DISALLOWED_MESSAGE_KEYS = new Set([
+  'text',
+  'channel',
+  'thread_ts',
+  'username',
+  'icon_emoji',
+  'icon_url',
+  'unfurl_links',
+  'unfurl_media',
+  'mrkdwn',
+  'reply_broadcast',
+  'metadata',
+  'parse',
+  'link_names',
+  'as_user'
+]);
+
+/**
+ * Normalize a payload for Slack's official Block Kit Builder web app, which
+ * rejects chat.postMessage envelope properties (like top-level "text" or "channel")
+ * with `invalid additional property`.
+ */
+export function normalizeForOfficialSlackBuilder(payloadOrString) {
+  let obj = payloadOrString;
+  if (typeof payloadOrString === 'string') {
+    try {
+      obj = JSON.parse(payloadOrString);
+    } catch {
+      return payloadOrString;
+    }
+  }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    return payloadOrString;
+  }
+  if (obj.type === 'modal' || obj.type === 'home') {
+    return obj;
+  }
+  if (!Array.isArray(obj.blocks) && !Array.isArray(obj.attachments)) {
+    return obj;
+  }
+  const cleaned = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (!SLACK_BUILDER_DISALLOWED_MESSAGE_KEYS.has(key)) {
+      cleaned[key] = value;
+    }
+  }
+  return cleaned;
+}
+
 export function buildOfficialSlackBuilderUrl(payloadOrString) {
-  return `https://app.slack.com/block-kit-builder/${encodeSlackHash(payloadOrString)}`;
+  const normalized = normalizeForOfficialSlackBuilder(payloadOrString);
+  return `https://app.slack.com/block-kit-builder/${encodeSlackHash(normalized)}`;
 }
 
 function bytesToBase64Url(bytes) {

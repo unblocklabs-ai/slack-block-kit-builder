@@ -923,8 +923,15 @@ export function validatePayload(input, { surface: requestedSurface = 'auto' } = 
     });
   }
 
-  if (
+  const isChatPostMessageEnvelope =
     surface === 'message' &&
+    (payload.channel !== undefined ||
+      payload.thread_ts !== undefined ||
+      payload.username !== undefined ||
+      payload.unfurl_links !== undefined);
+
+  if (
+    isChatPostMessageEnvelope &&
     blocks &&
     blocks.length > 0 &&
     (typeof payload.text !== 'string' || payload.text.trim() === '')
