@@ -18,8 +18,11 @@ const state = {
 const els = {
   templateSelect: document.getElementById('template-select'),
   editor: document.getElementById('json-editor'),
+  editorPane: document.querySelector('.editor-pane'),
   lineNumbers: document.getElementById('line-numbers'),
   editorMeta: document.getElementById('editor-meta'),
+  diagnosticsPane: document.getElementById('diagnostics-pane'),
+  diagnosticsResizer: document.getElementById('diagnostics-resizer'),
   statusBadges: document.getElementById('status-badges'),
   diagnosticsList: document.getElementById('diagnostics-list'),
   surfacePill: document.getElementById('surface-pill'),
@@ -367,6 +370,110 @@ function bindEvents() {
 
   window.addEventListener('hashchange', () => {
     loadFromHash();
+  });
+
+  bindDiagnosticsResizer();
+}
+
+const DIAGNOSTICS_HEIGHT_KEY = 'blockkit_diagnostics_height';
+const DEFAULT_DIAGNOSTICS_HEIGHT = 230;
+const MIN_DIAGNOSTICS_HEIGHT = 96;
+const MIN_EDITOR_RESERVE = 150;
+
+function clampDiagnosticsHeight(height) {
+  const paneHeight = els.editorPane ? els.editorPane.clientHeight : 0;
+  const maxHeight =
+    paneHeight > MIN_DIAGNOSTICS_HEIGHT + MIN_EDITOR_RESERVE
+      ? paneHeight - MIN_EDITOR_RESERVE
+      : Math.max(DEFAULT_DIAGNOSTICS_HEIGHT, 420);
+  return Math.round(Math.max(MIN_DIAGNOSTICS_HEIGHT, Math.min(height, maxHeight)));
+}
+
+function setDiagnosticsHeight(height, { persist = true } = {}) {
+  if (!els.diagnosticsPane) return;
+  const clamped = clampDiagnosticsHeight(height);
+  els.diagnosticsPane.style.setProperty('--diagnostics-height', `${clamped}px`);
+  if (persist) {
+    try {
+      window.localStorage.setItem(DIAGNOSTICS_HEIGHT_KEY, String(clamped));
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+}
+
+function bindDiagnosticsResizer() {
+  const resizer = els.diagnosticsResizer;
+  if (!resizer || !els.diagnosticsPane) return;
+
+  try {
+    const saved = Number(window.localStorage.getItem(DIAGNOSTICS_HEIGHT_KEY));
+    if (Number.isFinite(saved) && saved >= MIN_DIAGNOSTICS_HEIGHT) {
+      setDiagnosticsHeight(saved, { persist: false });
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  let dragging = false;
+  let startY = 0;
+  let startHeight = DEFAULT_DIAGNOSTICS_HEIGHT;
+
+  resizer.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    dragging = true;
+    startY = e.clientY;
+    startHeight = els.diagnosticsPane.getBoundingClientRect().height;
+    resizer.classList.add('is-dragging');
+    document.body.classList.add('is-resizing-diagnostics');
+    resizer.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  resizer.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const delta = startY - e.clientY;
+    setDiagnosticsHeight(startHeight + delta, { persist: false });
+  });
+
+  const endDrag = (e) => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('is-dragging');
+    document.body.classList.remove('is-resizing-diagnostics');
+    if (e && resizer.hasPointerCapture(e.pointerId)) {
+      resizer.releasePointerCapture(e.pointerId);
+    }
+    const finalHeight = els.diagnosticsPane.getBoundingClientRect().height;
+    setDiagnosticsHeight(finalHeight, { persist: true });
+  };
+
+  resizer.addEventListener('pointerup', endDrag);
+  resizer.addEventListener('pointercancel', endDrag);
+
+  resizer.addEventListener('dblclick', () => {
+    setDiagnosticsHeight(DEFAULT_DIAGNOSTICS_HEIGHT, { persist: true });
+  });
+
+  resizer.addEventListener('keydown', (e) => {
+    const current = els.diagnosticsPane.getBoundingClientRect().height;
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setDiagnosticsHeight(current + 28, { persist: true });
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setDiagnosticsHeight(current - 28, { persist: true });
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setDiagnosticsHeight(DEFAULT_DIAGNOSTICS_HEIGHT, { persist: true });
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    const current = els.diagnosticsPane.getBoundingClientRect().height;
+    if (current > 0) {
+      setDiagnosticsHeight(current, { persist: false });
+    }
   });
 }
 

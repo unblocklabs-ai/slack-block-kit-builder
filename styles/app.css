@@ -237,7 +237,7 @@ body {
   position: relative;
   display: flex;
   flex: 1 1 auto;
-  min-height: 180px;
+  min-height: 110px;
   overflow: hidden;
   background: #0c0e12;
 }
@@ -281,13 +281,54 @@ body {
 }
 
 /* Diagnostics */
+.diagnostics-resizer {
+  position: relative;
+  flex: 0 0 8px;
+  background: var(--ui-panel);
+  border-top: 1px solid var(--ui-border);
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.12s ease;
+}
+
+.diagnostics-resizer::after {
+  content: "";
+  width: 36px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: background-color 0.12s ease, width 0.12s ease;
+}
+
+.diagnostics-resizer:hover,
+.diagnostics-resizer:focus-visible,
+.diagnostics-resizer.is-dragging {
+  background: var(--ui-panel-2);
+  outline: none;
+}
+
+.diagnostics-resizer:hover::after,
+.diagnostics-resizer:focus-visible::after,
+.diagnostics-resizer.is-dragging::after {
+  width: 52px;
+  background: var(--ui-accent-hover);
+}
+
+body.is-resizing-diagnostics {
+  cursor: row-resize;
+  user-select: none;
+}
+
 .diagnostics-pane {
-  flex: 0 0 230px;
+  flex: 0 0 var(--diagnostics-height, 230px);
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--ui-border);
   background: var(--ui-panel);
-  min-height: 120px;
+  min-height: 96px;
 }
 
 .status-badges {

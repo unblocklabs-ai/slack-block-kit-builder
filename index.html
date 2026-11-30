@@ -115,7 +115,17 @@
           ></textarea>
         </div>
 
-        <div class="diagnostics-pane" aria-label="Validation and Agent Linter">
+        <div
+          id="diagnostics-resizer"
+          class="diagnostics-resizer"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize Validator and Linter panel"
+          tabindex="0"
+          title="Drag to resize (double-click to reset)"
+        ></div>
+
+        <div id="diagnostics-pane" class="diagnostics-pane" aria-label="Validation and Agent Linter">
           <div class="pane-bar diagnostics-bar">
             <span class="pane-title">Validator &amp; Linter</span>
             <div id="status-badges" class="status-badges"></div>
