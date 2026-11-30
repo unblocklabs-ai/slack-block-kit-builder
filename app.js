@@ -110,13 +110,45 @@ function renderDiagnostics(report) {
   ].join('');
   els.diagnosticsList.innerHTML = itemsHtml;
 
-  if (state.preview && state.issues) {
+  if (state.preview && state.issues && warnings.length > 0) {
     els.previewIssuesStrip.hidden = false;
-    els.previewIssuesStrip.innerHTML = itemsHtml;
+    els.previewIssuesStrip.innerHTML = warnings.map((w) => renderDiagItem(w, 'warning')).join('');
   } else {
     els.previewIssuesStrip.hidden = true;
     els.previewIssuesStrip.innerHTML = '';
   }
+}
+
+function renderBlockedPreview(report) {
+  const count = report.errors.length;
+  const heading = `Slack API will reject this payload (${count} error${count === 1 ? '' : 's'})`;
+  const listHtml = report.errors
+    .map(
+      (err) => `
+      <li class="preview-blocked-item">
+        <div class="preview-blocked-meta">
+          <code class="preview-blocked-code">${escapeHtml(err.code)}</code>
+          <code class="preview-blocked-path">${escapeHtml(err.path)}</code>
+        </div>
+        <div class="preview-blocked-msg">${escapeHtml(err.message)}</div>
+        ${err.hint ? `<div class="preview-blocked-hint">Fix: ${escapeHtml(err.hint)}</div>` : ''}
+      </li>
+    `
+    )
+    .join('');
+
+  return `
+    <div class="preview-blocked preview-blocked-${escapeHtml(state.theme)}" role="alert" data-preview-blocked="true">
+      <div class="preview-blocked-banner">
+        <span class="preview-blocked-icon" aria-hidden="true">⚠</span>
+        <div>
+          <div class="preview-blocked-title">${escapeHtml(heading)}</div>
+          <div class="preview-blocked-sub">Preview blocked until all schema errors are fixed.</div>
+        </div>
+      </div>
+      <ul class="preview-blocked-list">${listHtml}</ul>
+    </div>
+  `;
 }
 
 function renderDiagItem(item, level) {
@@ -205,6 +237,13 @@ function updateAll({ syncHash = true } = {}) {
   renderDiagnostics(report);
 
   if (report.payload) {
+    const compact = JSON.stringify(report.payload);
+    const hash = encodeSlackHash(compact);
+    updateActionLinks(compact, hash);
+    if (syncHash) scheduleUrlSync(report.payload);
+  }
+
+  if (report.valid && report.payload) {
     els.previewRoot.innerHTML = renderPayload(report.payload, {
       surface: state.surface,
       theme: state.theme,
@@ -212,18 +251,8 @@ function updateAll({ syncHash = true } = {}) {
       botName: state.bot
     });
     wireBrokenImages(els.previewRoot);
-    const compact = JSON.stringify(report.payload);
-    const hash = encodeSlackHash(compact);
-    updateActionLinks(compact, hash);
-    if (syncHash) scheduleUrlSync(report.payload);
   } else {
-    els.previewRoot.innerHTML = `
-      <div class="sk-surface sk-theme-${escapeHtml(state.theme)} sk-surface-message">
-        <div class="sk-unknown">
-          Cannot render preview: ${escapeHtml(report.errors[0]?.message || 'Invalid JSON')}
-        </div>
-      </div>
-    `;
+    els.previewRoot.innerHTML = renderBlockedPreview(report);
   }
 
   document.documentElement.dataset.ready = 'true';
