@@ -43,6 +43,27 @@ test('non-Slack tools with blocks are ignored completely', () => {
     isSlackToolCall({ toolName: 'message', params: { blocks: [] } }, { channelId: 'slack' }),
     true
   );
+  assert.equal(
+    isSlackToolCall(
+      { toolName: 'mcp__openclaw__message', params: { presentation: { blocks: [] } } },
+      { requester: { channel: 'slack' } }
+    ),
+    true
+  );
+  assert.equal(
+    isSlackToolCall(
+      { toolName: 'message', params: { target: 'D0B9Z7CD1U1', presentation: { blocks: [] } } },
+      {}
+    ),
+    true
+  );
+  assert.equal(
+    isSlackToolCall(
+      { toolName: 'message', params: { channel: 'discord', presentation: { blocks: [] } } },
+      {}
+    ),
+    false
+  );
 });
 
 test('valid Slack Block Kit tool call (array or JSON string) passes and logs telemetry', () => {

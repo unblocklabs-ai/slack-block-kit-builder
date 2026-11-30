@@ -3,6 +3,12 @@
   "name": "Slack Block Kit Guard",
   "version": "0.1.0",
   "description": "Pre-send validator and mrkdwn linter for Slack Block Kit tool calls. Zero overhead on plain-text Slack replies; blocks hard Slack API rejections before send and records privacy-safe telemetry.",
+  "activation": {
+    "onStartup": true,
+    "onCapabilities": [
+      "hook"
+    ]
+  },
   "skills": [
     "./skills"
   ],

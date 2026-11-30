@@ -348,8 +348,9 @@ export const DEFAULT_CONFIG = Object.freeze({
   auditLogPath: '~/.openclaw/audits/slack-blockkit-guard.jsonl'
 });
 
-const SLACK_TOOL_NAME_RE = /^(?:slack|mcp__slack)(?:$|[_:.-])/i;
-const MESSAGE_TOOL_NAMES = new Set(['message', 'send_message', 'edit_message']);
+const SLACK_TOOL_NAME_RE = /(?:^|__|[:./-])slack(?:$|[_:.-])/i;
+const MESSAGE_TOOL_RE = /(?:^|__|[:./-])(?:message|send_message|edit_message)$/i;
+const SLACK_TARGET_ID_RE = /^(?:channel:|user:|dm:)?[CDGU][A-Z0-9]{8,}$/i;
 
 export function resolveConfig(raw = {}) {
   const cfg = raw && typeof raw === 'object' ? raw : {};
@@ -377,7 +378,8 @@ export function expandHome(filePath) {
 }
 
 /**
- * Determine whether a before_tool_call event targets Slack.
+ * Determine whether a before_tool_call event targets Slack (or an OpenClaw message presentation
+ * when no non-Slack channel is explicitly specified).
  */
 export function isSlackToolCall(event, ctx = {}) {
   const toolName = String(event?.toolName || '').trim();
@@ -388,17 +390,33 @@ export function isSlackToolCall(event, ctx = {}) {
   }
 
   const params = event?.params && typeof event.params === 'object' ? event.params : {};
-  if (MESSAGE_TOOL_NAMES.has(toolName.toLowerCase())) {
-    const paramChannel = typeof params.channel === 'string' ? params.channel.toLowerCase() : '';
-    const paramProvider = typeof params.provider === 'string' ? params.provider.toLowerCase() : '';
-    if (paramChannel === 'slack' || paramProvider === 'slack') {
+  if (MESSAGE_TOOL_RE.test(toolName)) {
+    const paramChannel = typeof params.channel === 'string' ? params.channel.trim().toLowerCase() : '';
+    const paramProvider = typeof params.provider === 'string' ? params.provider.trim().toLowerCase() : '';
+
+    // Respect explicit non-Slack destinations (e.g. telegram, discord, whatsapp)
+    if (paramChannel && paramChannel !== 'slack') return false;
+    if (paramProvider && paramProvider !== 'slack') return false;
+    if (paramChannel === 'slack' || paramProvider === 'slack') return true;
+
+    const requesterChannel = String(ctx?.requester?.channel || '').toLowerCase();
+    if (requesterChannel && requesterChannel !== 'slack') return false;
+    if (requesterChannel === 'slack') return true;
+
+    const ctxChannel = String(ctx?.channelId || ctx?.messageProvider || '').toLowerCase();
+    if (ctxChannel === 'slack' || SLACK_TARGET_ID_RE.test(ctxChannel)) return true;
+
+    if (typeof ctx?.sessionKey === 'string' && /(?:^|:)slack(?::|$)/i.test(ctx.sessionKey)) {
       return true;
     }
-    if (!paramChannel && !paramProvider) {
-      const ctxChannel = String(ctx?.channelId || ctx?.messageProvider || '').toLowerCase();
-      if (ctxChannel === 'slack') {
-        return true;
-      }
+
+    const target = String(params.target || params.to || '');
+    if (SLACK_TARGET_ID_RE.test(target)) return true;
+
+    // Portable MessagePresentation rules (table width, raw Slack blocks in presentation, etc.)
+    // apply even if channel context is omitted on the message tool.
+    if (params.presentation !== undefined && params.presentation !== null) {
+      return true;
     }
   }
 
