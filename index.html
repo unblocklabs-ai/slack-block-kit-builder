@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-ready="false">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Slack Block Kit Builder — Open Source &amp; Agent-First</title>
+    <meta
+      name="description"
+      content="Zero-dependency, static, login-free Slack Block Kit Builder with schema validation, mrkdwn linting, Slack-compatible URL hashes, and chromeless ?preview=1 screenshot mode."
+    />
+    <script>
+      // Prevent flash of builder chrome when opened in chromeless ?preview=1 mode
+      (function () {
+        var params = new URLSearchParams(location.search);
+        if (params.get('preview') === '1' || params.get('preview') === 'true') {
+          document.documentElement.classList.add('is-preview');
+        }
+        if (params.get('theme') === 'dark') {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="./styles/slack.css" />
+    <link rel="stylesheet" href="./styles/app.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20">
+            <rect width="24" height="24" rx="5" fill="#4A154B" />
+            <rect x="5" y="5" width="6" height="6" rx="1.5" fill="#36C5F0" />
+            <rect x="13" y="5" width="6" height="6" rx="1.5" fill="#2EB67D" />
+            <rect x="5" y="13" width="6" height="6" rx="1.5" fill="#E01E5A" />
+            <rect x="13" y="13" width="6" height="6" rx="1.5" fill="#ECB22E" />
+          </svg>
+        </span>
+        <span class="brand-title">Block Kit Builder</span>
+        <a
+          class="brand-org"
+          href="https://github.com/unblocklabs-ai/slack-block-kit-builder"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="View source on GitHub"
+          >unblocklabs-ai</a
+        >
+      </div>
+
+      <div class="toolbar">
+        <label class="tool-field" title="Load a Block Kit template">
+          <span class="sr-only">Template</span>
+          <select id="template-select" class="tool-select"></select>
+        </label>
+
+        <div class="segmented" role="group" aria-label="Surface">
+          <button type="button" class="seg-btn is-active" data-surface="auto">Auto</button>
+          <button type="button" class="seg-btn" data-surface="message">Message</button>
+          <button type="button" class="seg-btn" data-surface="modal">Modal</button>
+          <button type="button" class="seg-btn" data-surface="home">Home</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Preview width">
+          <button type="button" class="seg-btn is-active" data-width="desktop">Desktop</button>
+          <button type="button" class="seg-btn" data-width="mobile">Mobile</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Theme">
+          <button type="button" class="seg-btn is-active" data-theme-btn="light">Light</button>
+          <button type="button" class="seg-btn" data-theme-btn="dark">Dark</button>
+        </div>
+
+        <div class="tool-actions">
+          <button type="button" id="btn-format" class="tool-btn" title="Format JSON (Cmd/Ctrl+Shift+F)">
+            Format
+          </button>
+          <button type="button" id="btn-copy-json" class="tool-btn">Copy JSON</button>
+          <button type="button" id="btn-copy-link" class="tool-btn">Share Link</button>
+          <a
+            id="btn-preview-link"
+            class="tool-btn"
+            href="?preview=1"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open chromeless preview for screenshots & agents"
+            >Preview ↗</a
+          >
+          <a
+            id="btn-open-slack"
+            class="tool-btn tool-btn-accent"
+            href="https://app.slack.com/block-kit-builder/"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open this exact payload in Slack's official Block Kit Builder"
+            >Open in Slack ↗</a
+          >
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="editor-pane" aria-label="Block Kit JSON Editor">
+        <div class="pane-bar">
+          <span class="pane-title">Payload JSON</span>
+          <span id="editor-meta" class="pane-meta">0 blocks</span>
+        </div>
+        <div class="editor-shell">
+          <pre id="line-numbers" class="line-numbers" aria-hidden="true">1</pre>
+          <textarea
+            id="json-editor"
+            class="json-editor"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="off"
+            aria-label="Slack Block Kit JSON"
+          ></textarea>
+        </div>
+
+        <div class="diagnostics-pane" aria-label="Validation and Agent Linter">
+          <div class="pane-bar diagnostics-bar">
+            <span class="pane-title">Validator &amp; Linter</span>
+            <div id="status-badges" class="status-badges"></div>
+          </div>
+          <div id="diagnostics-list" class="diagnostics-list"></div>
+        </div>
+      </section>
+
+      <section class="preview-pane" aria-label="Live Slack Preview">
+        <div class="pane-bar preview-bar">
+          <span class="pane-title">
+            Slack Preview <span id="surface-pill" class="surface-pill">message</span>
+          </span>
+          <span class="pane-meta">Drop-in <code>#&lt;json&gt;</code> URL compatible</span>
+        </div>
+        <div id="preview-stage" class="preview-stage">
+          <div id="slack-preview-root"></div>
+          <div id="preview-issues-strip" class="preview-issues-strip" hidden></div>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <script id="blockkit-report" type="application/json">{}</script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

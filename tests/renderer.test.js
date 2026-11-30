@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderPayload } from '../core/renderer.js';
+import { EXAMPLES } from '../core/examples.js';
+
+test('renders message, modal, and home surfaces cleanly', () => {
+  const msg = renderPayload(EXAMPLES[0].payload, { theme: 'dark', width: 'mobile' });
+  assert.match(msg, /sk-surface-message/);
+  assert.match(msg, /sk-theme-dark/);
+  assert.match(msg, /sk-width-mobile/);
+  assert.match(msg, /Production Deploy Complete/);
+
+  const modal = renderPayload(EXAMPLES.find((e) => e.id === 'approval-modal').payload);
+  assert.match(modal, /sk-surface-modal/);
+  assert.match(modal, /Approve Infra Change/);
+  assert.match(modal, /Approve &amp; Apply/);
+
+  const home = renderPayload(EXAMPLES.find((e) => e.id === 'app-home').payload);
+  assert.match(home, /sk-surface-home/);
+  assert.match(home, /Unblock Ops Control Room/);
+});
+
+test('renders table and rich_text blocks', () => {
+  const payload = EXAMPLES.find((e) => e.id === 'table-and-rich-text').payload;
+  const html = renderPayload(payload);
+  assert.match(html, /<table class="sk-table">/);
+  assert.match(html, /<ul class="sk-rt-list"/);
+  assert.match(html, /triage-bot/);
+});
+
+test('renders legacy attachments with color bar', () => {
+  const payload = EXAMPLES.find((e) => e.id === 'incident-attachment').payload;
+  const html = renderPayload(payload);
+  assert.match(html, /--sk-att-color:#E01E5A/);
+  assert.match(html, /sk-overflow-menu/);
+});
