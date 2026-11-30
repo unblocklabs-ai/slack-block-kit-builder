@@ -715,11 +715,28 @@ function validateBlock(block, path, { surface, blockIds, actionIds, state, error
               path: `${path}.rows[${rIdx}]`,
               message: 'Table row must be an array of cells.'
             });
-          } else if (row.length > 20) {
-            errors.push({
-              code: 'TABLE_TOO_MANY_COLUMNS',
-              path: `${path}.rows[${rIdx}]`,
-              message: `Table allows at most 20 columns (got ${row.length}).`
+          } else {
+            if (row.length > 20) {
+              errors.push({
+                code: 'TABLE_TOO_MANY_COLUMNS',
+                path: `${path}.rows[${rIdx}]`,
+                message: `Table allows at most 20 columns (got ${row.length}).`
+              });
+            }
+            row.forEach((cell, cIdx) => {
+              if (
+                cell?.type === 'raw_text' &&
+                typeof cell.text === 'string' &&
+                /:[a-z0-9_+-]+:/i.test(cell.text)
+              ) {
+                warnings.push({
+                  code: 'TABLE_RAW_TEXT_EMOJI_SHORTCODE',
+                  path: `${path}.rows[${rIdx}][${cIdx}].text`,
+                  message:
+                    'Table raw_text cells do not parse :emoji: shortcodes; Slack renders them literally.',
+                  hint: 'Use a Unicode emoji (e.g. 🟢) or a rich_text cell with { "type": "emoji", "name": "..." }.'
+                });
+              }
             });
           }
         });

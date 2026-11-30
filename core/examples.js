@@ -190,19 +190,43 @@ export const EXAMPLES = [
               { type: 'raw_text', text: 'triage-bot' },
               { type: 'raw_text', text: '148' },
               { type: 'raw_text', text: '99.3%' },
-              { type: 'raw_text', text: ':large_green_circle:' }
+              {
+                type: 'rich_text',
+                elements: [
+                  {
+                    type: 'rich_text_section',
+                    elements: [{ type: 'emoji', name: 'large_green_circle' }]
+                  }
+                ]
+              }
             ],
             [
               { type: 'raw_text', text: 'deploy-guard' },
               { type: 'raw_text', text: '42' },
               { type: 'raw_text', text: '100%' },
-              { type: 'raw_text', text: ':large_green_circle:' }
+              {
+                type: 'rich_text',
+                elements: [
+                  {
+                    type: 'rich_text_section',
+                    elements: [{ type: 'emoji', name: 'large_green_circle' }]
+                  }
+                ]
+              }
             ],
             [
               { type: 'raw_text', text: 'billing-sync' },
               { type: 'raw_text', text: '31' },
               { type: 'raw_text', text: '93.5%' },
-              { type: 'raw_text', text: ':large_yellow_circle:' }
+              {
+                type: 'rich_text',
+                elements: [
+                  {
+                    type: 'rich_text_section',
+                    elements: [{ type: 'emoji', name: 'large_yellow_circle' }]
+                  }
+                ]
+              }
             ]
           ]
         }

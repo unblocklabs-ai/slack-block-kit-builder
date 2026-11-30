@@ -175,8 +175,27 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px 24px 16px;
-  border-bottom: 1px solid var(--sk-border);
+  padding: 18px 24px 12px;
+}
+
+.sk-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sk-modal-app-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+}
+
+.sk-modal-app-icon .sk-avatar-svg {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
 }
 
 .sk-modal-title {
@@ -456,6 +475,16 @@
   width: 100%;
 }
 
+.sk-select-wrap.sk-control-full {
+  display: flex;
+  width: 100%;
+}
+
+.sk-select-wrap.sk-control-full .sk-select {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
 .sk-textarea {
   resize: vertical;
   min-height: 76px;
@@ -480,9 +509,11 @@
 
 .sk-overflow-btn {
   list-style: none;
-  padding: 0 8px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   font-size: 16px;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
 }
 
 .sk-overflow-btn::-webkit-details-marker {
@@ -734,26 +765,33 @@
 
 /* Table block */
 .sk-table-wrap {
+  display: inline-block;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--sk-border);
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .sk-table {
-  width: 100%;
+  width: auto;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sk-table th {
-  background: var(--sk-table-head-bg);
+  background: var(--sk-bg);
   font-weight: 700;
 }
 
 .sk-table-cell {
-  padding: 8px 10px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--sk-border);
+  border-right: 1px solid var(--sk-border);
   white-space: nowrap;
+}
+
+.sk-table-cell:last-child {
+  border-right: 0;
 }
 
 .sk-table tbody tr:last-child .sk-table-cell {
@@ -855,8 +893,19 @@
 }
 
 .sk-attachment {
-  border-left: 4px solid var(--sk-att-color, #dddddd);
-  padding: 2px 0 2px 12px;
+  position: relative;
+  padding: 2px 0 2px 14px;
+}
+
+.sk-attachment::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--sk-att-color, #dddddd);
 }
 
 .sk-att-author {

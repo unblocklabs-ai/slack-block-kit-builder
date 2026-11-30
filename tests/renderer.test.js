@@ -26,6 +26,18 @@ test('renders table and rich_text blocks', () => {
   assert.match(html, /<table class="sk-table">/);
   assert.match(html, /<ul class="sk-rt-list"/);
   assert.match(html, /triage-bot/);
+  assert.match(html, /🟢/, 'rich_text emoji cells should render Unicode emoji');
+
+  const rawEmojiTable = renderPayload({
+    blocks: [
+      {
+        type: 'table',
+        rows: [[{ type: 'raw_text', text: ':large_green_circle:' }]]
+      }
+    ]
+  });
+  assert.match(rawEmojiTable, /:large_green_circle:/);
+  assert.doesNotMatch(rawEmojiTable, /🟢/, 'table raw_text cells must not parse :emoji: shortcodes');
 });
 
 test('renders legacy attachments with color bar', () => {

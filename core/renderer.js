@@ -378,7 +378,8 @@ function sampleOptionForSelect(type) {
 function renderTableCell(cell) {
   if (!cell || typeof cell !== 'object') return '';
   if (cell.type === 'raw_text') {
-    return renderPlainText(cell.text ?? '', { emoji: true });
+    // Real Slack does NOT parse :emoji: shortcodes inside table raw_text cells.
+    return renderPlainText(cell.text ?? '', { emoji: false });
   }
   if (cell.type === 'rich_text' && Array.isArray(cell.elements)) {
     return cell.elements.map(renderRichTextElement).join('');
@@ -664,7 +665,10 @@ export function renderPayload(
       <div class="sk-surface sk-theme-${escapeHtml(theme)} sk-surface-modal${widthClass}"${widthStyle}>
         <div class="sk-modal" role="dialog" aria-label="${escapeHtml(payload.title?.text || 'Modal')}">
           <div class="sk-modal-header">
-            <div class="sk-modal-title">${title}</div>
+            <div class="sk-modal-title-wrap">
+              <span class="sk-modal-app-icon">${BOT_AVATAR_SVG}</span>
+              <div class="sk-modal-title">${title}</div>
+            </div>
             <button type="button" class="sk-modal-close" aria-label="Close" data-action-id="__modal_close">×</button>
           </div>
           <div class="sk-modal-body">

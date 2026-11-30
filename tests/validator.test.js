@@ -91,3 +91,19 @@ test('invalid JSON string returns INVALID_JSON report', () => {
   assert.equal(report.valid, false);
   assert.equal(report.errors[0].code, 'INVALID_JSON');
 });
+
+test('validator warns on :emoji: shortcodes inside table raw_text cells', () => {
+  const report = validatePayload({
+    blocks: [
+      {
+        type: 'table',
+        rows: [
+          [{ type: 'raw_text', text: 'Status' }],
+          [{ type: 'raw_text', text: ':large_green_circle:' }]
+        ]
+      }
+    ]
+  });
+  assert.equal(report.valid, true);
+  assert.ok(report.warnings.some((w) => w.code === 'TABLE_RAW_TEXT_EMOJI_SHORTCODE'));
+});
