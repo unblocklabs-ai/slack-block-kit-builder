@@ -48,3 +48,4 @@ https://unblocklabs-ai.github.io/slack-block-kit-builder/?preview=1&theme=light&
 - `table` `raw_text` cells do **not** parse `:emoji:` shortcodes — use Unicode emojis (`🟢`) or a `rich_text` emoji cell.
 - Every interactive element (`button`, `select`, `overflow`, `input`) must have a unique `action_id`.
 - Modals with `input` blocks require `submit`, and modal `title` / `submit` / `close` are capped at 24 chars.
+- Avoid long `section` blocks (>~280 chars or >=5 lines) without `"expand": true` — Slack collapses them behind a `Show more` / `Show less` toggle (flagged as `SECTION_TEXT_WILL_COLLAPSE`). Use `rich_text` or `markdown` blocks for multi-line prose, set `"expand": true`, or shorten/split the section.

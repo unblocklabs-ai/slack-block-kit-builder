@@ -320,6 +320,23 @@
   min-width: 0;
 }
 
+.sk-show-more-btn {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sk-link);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.46668;
+  cursor: pointer;
+}
+
+.sk-show-more-btn:hover {
+  text-decoration: underline;
+}
+
 .sk-section-accessory {
   flex: 0 0 auto;
   max-width: 200px;
