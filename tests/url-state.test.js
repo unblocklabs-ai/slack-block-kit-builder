@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildOfficialSlackBuilderUrl,
+  buildPreviewUrl,
   decodeHash,
   encodeCompressedHash,
   encodeSlackHash,
@@ -67,4 +68,22 @@ test('parseQueryOptions parses preview, theme, surface, width, bot, issues', () 
     bot: 'Unblock Agent',
     issues: false
   });
+});
+
+test('buildPreviewUrl builds normalized ?preview=1 URL and skips invalid or oversized payloads', () => {
+  const base = 'https://unblocklabs-ai.github.io/slack-block-kit-builder/';
+  const payload = {
+    channel: 'C123',
+    text: 'Fallback',
+    blocks: [{ type: 'header', text: { type: 'plain_text', text: 'Hi' } }]
+  };
+  const expectedHash = encodeSlackHash({ blocks: payload.blocks });
+  assert.equal(buildPreviewUrl(payload, base), `${base}?preview=1${expectedHash}`);
+  assert.equal(buildPreviewUrl(null, base), null);
+  assert.equal(buildPreviewUrl('not-an-object', base), null);
+
+  const huge = {
+    blocks: [{ type: 'section', text: { type: 'mrkdwn', text: 'x'.repeat(9000) } }]
+  };
+  assert.equal(buildPreviewUrl(huge, base), null);
 });
