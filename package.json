@@ -1,33 +1,17 @@
 {
   "name": "@unblocklabs/slack-block-kit-builder",
   "version": "0.1.0",
-  "description": "Zero-dependency, static, agent-first open-source Slack Block Kit Builder with schema validation, mrkdwn linting, Slack API drift watcher, and OpenClaw pre-send guard plugin.",
+  "description": "Zero-dependency, static, agent-first open-source Slack Block Kit Builder with schema validation, mrkdwn linting, and Slack API drift watcher.",
   "type": "module",
-  "main": "./plugin/index.js",
   "exports": {
-    ".": "./plugin/index.js",
     "./validator": "./core/validator.js",
     "./renderer": "./core/renderer.js",
     "./mrkdwn": "./core/mrkdwn.js",
     "./url-state": "./core/url-state.js"
   },
-  "openclaw": {
-    "extensions": [
-      "./plugin/index.js"
-    ],
-    "runtimeExtensions": [
-      "./plugin/index.js"
-    ],
-    "compat": {
-      "pluginApi": ">=2026.4.22",
-      "minGatewayVersion": ">=2026.4.22"
-    }
-  },
   "files": [
     "core/",
-    "plugin/",
     "skills/",
-    "openclaw.plugin.json",
     "README.md",
     "LICENSE"
   ],

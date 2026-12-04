@@ -48,20 +48,17 @@ const report = await page.evaluate(() => window.__BLOCKKIT_REPORT__);
 await page.locator('#slack-preview-root').screenshot({ path: 'slack-preview.png' });
 ```
 
-## OpenClaw Plugin (`slack-blockkit-guard`)
+## Agent Skill & CLI Validator
 
-This repo also ships a zero-dependency OpenClaw plugin ([openclaw.plugin.json](./openclaw.plugin.json), [plugin/index.js](./plugin/index.js)) + bundled [`slack-block-kit`](./skills/slack-block-kit/SKILL.md) skill:
-
-- **Zero overhead on plain-text Slack replies**: hooks `before_tool_call` on Slack tools (`message` targeting Slack or `slack*` tools) and immediately no-ops unless `blocks`, `attachments`, or `view` is present.
-- **Pre-send safety net**: blocks hard Slack API schema errors before calling Slack, returning actionable error codes, fix hints, and a ready-to-open `?preview=1#...` link.
-- **Privacy-safe telemetry**: appends metadata-only JSONL records (verdict, block count, error/warning codes — never message content) to `~/.openclaw/audits/slack-blockkit-guard.jsonl`.
-
-Install on an OpenClaw host:
+This repo also includes a standalone [`slack-block-kit`](./skills/slack-block-kit/SKILL.md) agent skill and zero-dependency CLI validator ([`skills/slack-block-kit/scripts/validate.mjs`](./skills/slack-block-kit/scripts/validate.mjs)):
 
 ```bash
-openclaw plugins install https://github.com/unblocklabs-ai/slack-block-kit-builder.git
-openclaw plugins enable slack-blockkit-guard
+node skills/slack-block-kit/scripts/validate.mjs payload.json
+# or from stdin:
+echo '{"blocks":[{"type":"header","text":{"type":"plain_text","text":"Hi"}}]}' | node skills/slack-block-kit/scripts/validate.mjs
 ```
+
+It prints structured JSON with hard Slack API schema errors (exit code `2`), LLM `mrkdwn` warnings, and a ready-to-open `?preview=1#...` link.
 
 ## Slack API Drift Watcher
 
@@ -91,6 +88,8 @@ core/
 styles/
   slack.css       # Slack Light & Dark Block Kit visual styles
   app.css         # Builder chrome + ?preview=1 overrides
+skills/
+  slack-block-kit/ # Standalone agent skill + zero-dep CLI validator
 tests/            # Zero-dep Node test suite
 ```
 

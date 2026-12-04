@@ -66,6 +66,18 @@ export function buildOfficialSlackBuilderUrl(payloadOrString) {
   return `https://app.slack.com/block-kit-builder/${encodeSlackHash(normalized)}`;
 }
 
+export function buildPreviewUrl(payload, baseUrl) {
+  if (!payload || typeof payload !== 'object') return null;
+  try {
+    const normalized = normalizeForOfficialSlackBuilder(payload);
+    const hash = encodeSlackHash(normalized);
+    if (hash.length > 8000) return null;
+    return `${baseUrl}?preview=1${hash}`;
+  } catch {
+    return null;
+  }
+}
+
 function bytesToBase64Url(bytes) {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 1) {

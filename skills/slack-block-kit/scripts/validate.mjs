@@ -13,7 +13,7 @@
 
 import fs from 'node:fs';
 import { validatePayload } from '../../../core/validator.js';
-import { buildPreviewUrl } from '../../../plugin/guard.js';
+import { buildPreviewUrl } from '../../../core/url-state.js';
 
 const PREVIEW_BASE = 'https://unblocklabs-ai.github.io/slack-block-kit-builder/';
 
