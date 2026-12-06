@@ -107,3 +107,39 @@ test('validator warns on :emoji: shortcodes inside table raw_text cells', () => 
   assert.equal(report.valid, true);
   assert.ok(report.warnings.some((w) => w.code === 'TABLE_RAW_TEXT_EMOJI_SHORTCODE'));
 });
+
+test('validator warns when long section text will collapse behind Show more and honors expand: true', () => {
+  const longText =
+    "Upgraded Sakara's live Meta ad grader on Cherry from a single tabular model to a *format-routed specialist pipeline* — combining fine-tuned vision for static creatives with *real video + Whisper audio analysis* for the first time.\n" +
+    '• *Outcome:* *$235 vs $308* 7d_click CPA (Top-30% vs Bot-30%, *-23.9%*), *+0.087 AUC* on the locked recent fold (*p > baseline = 95.9%*)';
+
+  const collapsed = validatePayload({
+    blocks: [{ type: 'section', text: { type: 'mrkdwn', text: longText } }]
+  });
+  assert.equal(collapsed.valid, true);
+  assert.ok(
+    collapsed.warnings.some((w) => w.code === 'SECTION_TEXT_WILL_COLLAPSE'),
+    'Long section without expand: true should emit SECTION_TEXT_WILL_COLLAPSE'
+  );
+
+  const expanded = validatePayload({
+    blocks: [{ type: 'section', expand: true, text: { type: 'mrkdwn', text: longText } }]
+  });
+  assert.equal(expanded.valid, true);
+  assert.ok(
+    !expanded.warnings.some((w) => w.code === 'SECTION_TEXT_WILL_COLLAPSE'),
+    'Section with expand: true should suppress SECTION_TEXT_WILL_COLLAPSE'
+  );
+
+  const asMarkdown = validatePayload({
+    blocks: [{ type: 'markdown', text: longText }]
+  });
+  assert.equal(asMarkdown.valid, true);
+  assert.ok(!asMarkdown.warnings.some((w) => w.code === 'SECTION_TEXT_WILL_COLLAPSE'));
+
+  const badExpand = validatePayload({
+    blocks: [{ type: 'section', expand: 'yes', text: { type: 'mrkdwn', text: 'short' } }]
+  });
+  assert.equal(badExpand.valid, false);
+  assert.ok(badExpand.errors.some((e) => e.code === 'INVALID_SECTION_EXPAND'));
+});

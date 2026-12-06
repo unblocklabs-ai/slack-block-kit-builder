@@ -12,7 +12,7 @@ import {
   renderPlainText,
   renderStandardMarkdown
 } from './mrkdwn.js';
-import { inferSurface } from './validator.js';
+import { analyzeSectionCollapse, inferSurface, SECTION_COLLAPSE_CHAR_LIMIT } from './validator.js';
 
 function renderTextObj(obj) {
   if (!obj || typeof obj !== 'object') return '';
@@ -20,6 +20,53 @@ function renderTextObj(obj) {
     return renderMrkdwn(obj.text ?? '', { verbatim: Boolean(obj.verbatim) });
   }
   return renderPlainText(obj.text ?? '', { emoji: obj.emoji !== false });
+}
+
+function truncateTextForCollapse(textObj) {
+  const raw = String(textObj?.text ?? '');
+  const lines = raw.split('\n');
+  let out = '';
+  let lineCount = 0;
+  const maxChars = SECTION_COLLAPSE_CHAR_LIMIT;
+  for (let i = 0; i < lines.length; i += 1) {
+    const ln = lines[i];
+    const est = Math.max(1, Math.ceil(ln.length / 72));
+    if (lineCount + est > 4 && out.length > 0) {
+      const remainingLines = Math.max(1, 4 - lineCount);
+      const budget = Math.min(maxChars - out.length, remainingLines * 72);
+      if (budget > 12) {
+        const piece = ln.slice(0, budget).replace(/\s+\S*$/, '');
+        out = `${out}\n${piece || ln.slice(0, budget)}`;
+      }
+      break;
+    }
+    const candidate = out ? `${out}\n${ln}` : ln;
+    if (candidate.length > maxChars) {
+      const budget = Math.max(20, maxChars - (out ? out.length + 1 : 0));
+      const piece = ln.slice(0, budget).replace(/\s+\S*$/, '');
+      out = out ? `${out}\n${piece || ln.slice(0, budget)}` : piece || ln.slice(0, budget);
+      break;
+    }
+    out = candidate;
+    lineCount += est;
+  }
+  out = out.trimEnd();
+  // Close any dangling mrkdwn emphasis markers so truncated preview doesn't bleed raw asterisks
+  if (textObj?.type === 'mrkdwn') {
+    for (const marker of ['*', '~', '`']) {
+      const count = out.split(marker).length - 1;
+      if (count % 2 === 1) {
+        out = out.replace(new RegExp(`\\${marker}([^\\${marker}]*)$`), '$1');
+      }
+    }
+    // Only strip dangling italic _ when preceded by start/whitespace/open-paren (never snake_case like 7d_click)
+    const italicMatches = out.match(/(^|[\s(])_(?=\S)/g) || [];
+    const italicCloseMatches = out.match(/(?<=\S)_(?=$|[\s).,!?:;])/g) || [];
+    if (italicMatches.length > italicCloseMatches.length) {
+      out = out.replace(/(^|[\s(])_([^_\n]*)$/, '$1$2');
+    }
+  }
+  return renderTextObj({ ...textObj, text: `${out}...` });
 }
 
 function renderRichTextInline(node) {
@@ -401,9 +448,23 @@ export function renderBlock(block, idx) {
       return `<div class="sk-block sk-header" ${blockAttr}>${renderTextObj(block.text)}</div>`;
 
     case 'section': {
-      const textHtml = block.text
-        ? `<div class="sk-section-text">${renderTextObj(block.text)}</div>`
-        : '';
+      let textHtml = '';
+      if (block.text) {
+        const collapse = analyzeSectionCollapse(block);
+        if (collapse.collapses) {
+          const collapsedHtml = truncateTextForCollapse(block.text);
+          const expandedHtml = renderTextObj(block.text);
+          textHtml = `
+            <div class="sk-section-text sk-section-collapsible is-collapsed" data-sk-collapsible="1">
+              <div class="sk-section-collapsed-view">${collapsedHtml}</div>
+              <div class="sk-section-expanded-view" hidden>${expandedHtml}</div>
+              <button type="button" class="sk-show-more-btn" data-sk-toggle="expand" aria-expanded="false">Show more</button>
+            </div>
+          `;
+        } else {
+          textHtml = `<div class="sk-section-text">${renderTextObj(block.text)}</div>`;
+        }
+      }
       const fieldsHtml =
         Array.isArray(block.fields) && block.fields.length > 0
           ? `<div class="sk-fields">${block.fields

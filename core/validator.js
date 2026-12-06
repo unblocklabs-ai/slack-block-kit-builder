@@ -111,6 +111,46 @@ export const KNOWN_ELEMENT_TYPES = new Set([
   'url'
 ]);
 
+export const SECTION_COLLAPSE_CHAR_LIMIT = 280;
+export const SECTION_COLLAPSE_LINE_LIMIT = 5;
+
+function stripMrkdwnForLength(text) {
+  return String(text || '')
+    .replace(/<[^|>\s]+\|([^>]+)>/g, '$1')
+    .replace(/<(https?:\/\/[^>\s]+)>/g, '$1')
+    .replace(/```([\s\S]*?)```/g, '$1')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:;])/g, '$1$2')
+    .replace(/~([^~\n]+)~/g, '$1');
+}
+
+/**
+ * Predict whether Slack's desktop/thread UI will collapse a `section` block
+ * behind a "Show more" / "Show less" toggle.
+ * Shared by validator.js (lint warning) and renderer.js (live preview toggle)
+ * so preview and linter never drift.
+ */
+export function analyzeSectionCollapse(block) {
+  if (!block || block.type !== 'section' || typeof block.text?.text !== 'string') {
+    return { collapses: false, visibleChars: 0, estimatedLines: 0 };
+  }
+  const raw = block.text.text;
+  const visible = block.text.type === 'mrkdwn' ? stripMrkdwnForLength(raw) : raw;
+  const trimmed = visible.trim();
+  const visibleChars = trimmed.length;
+  const lines = trimmed ? trimmed.split('\n') : [];
+  const estimatedLines = lines.reduce((sum, ln) => sum + Math.max(1, Math.ceil(ln.length / 72)), 0);
+
+  if (block.expand === true) {
+    return { collapses: false, visibleChars, estimatedLines };
+  }
+
+  const collapses =
+    visibleChars > SECTION_COLLAPSE_CHAR_LIMIT || estimatedLines >= SECTION_COLLAPSE_LINE_LIMIT;
+  return { collapses, visibleChars, estimatedLines };
+}
+
 /**
  * Strip triple-backtick code fences and inline backtick spans before scanning
  * mrkdwn for accidental CommonMark patterns (so code examples don't false-positive).
@@ -526,12 +566,28 @@ function validateBlock(block, path, { surface, blockIds, actionIds, state, error
           message: 'Section block requires at least "text" or non-empty "fields".'
         });
       }
+      if (block.expand !== undefined && typeof block.expand !== 'boolean') {
+        errors.push({
+          code: 'INVALID_SECTION_EXPAND',
+          path: `${path}.expand`,
+          message: 'Section "expand" must be a boolean.'
+        });
+      }
       if (hasText) {
         validateTextObject(block.text, `${path}.text`, {
           maxLength: 3000,
           errors,
           warnings
         });
+        const collapse = analyzeSectionCollapse(block);
+        if (collapse.collapses) {
+          warnings.push({
+            code: 'SECTION_TEXT_WILL_COLLAPSE',
+            path: `${path}.text.text`,
+            message: `Section text (~${collapse.visibleChars} chars, ~${collapse.estimatedLines} lines) will be collapsed by Slack behind a "Show more" / "Show less" toggle.`,
+            hint: 'Use a "rich_text" or "markdown" block instead, set "expand": true on the section block, or shorten/split text under ~280 chars / 4 lines.'
+          });
+        }
       }
       if (block.fields !== undefined) {
         if (!Array.isArray(block.fields)) {

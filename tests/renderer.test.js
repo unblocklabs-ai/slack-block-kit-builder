@@ -46,3 +46,24 @@ test('renders legacy attachments with color bar', () => {
   assert.match(html, /--sk-att-color:#E01E5A/);
   assert.match(html, /sk-overflow-menu/);
 });
+
+test('renders Show more toggle on collapsible section blocks and omits it when expand: true', () => {
+  const longText =
+    'Line 1 with enough text to wrap naturally across multiple lines in Slack desktop and thread views.\n' +
+    'Line 2 explaining the outcome clearly with concrete numbers and context for the channel.\n' +
+    'Line 3 summarizing what went live across static, video, and carousel routes today.\n' +
+    'Line 4 with extra follow-up details that push this past the Slack collapse threshold.';
+
+  const collapsedHtml = renderPayload({
+    blocks: [{ type: 'section', text: { type: 'mrkdwn', text: longText } }]
+  });
+  assert.match(collapsedHtml, /data-sk-toggle="expand"/);
+  assert.match(collapsedHtml, />Show more</);
+  assert.match(collapsedHtml, /sk-section-collapsed-view/);
+
+  const expandedHtml = renderPayload({
+    blocks: [{ type: 'section', expand: true, text: { type: 'mrkdwn', text: longText } }]
+  });
+  assert.doesNotMatch(expandedHtml, /data-sk-toggle="expand"/);
+  assert.doesNotMatch(expandedHtml, />Show more</);
+});
