@@ -23,7 +23,7 @@ echo '{"blocks":[...]}' | node scripts/validate.mjs
 
 It prints:
 - Hard Slack API schema errors (`valid: false`, exit code `2`)
-- Common LLM `mrkdwn` mistakes (`**bold**`, `[label](url)`, `### Heading`, `~~strike~~`, raw HTML, `:emoji:` inside `table` `raw_text` cells)
+- Common LLM `mrkdwn` mistakes (`**bold**`, `[label](url)`, `### Heading`, `~~strike~~`, raw HTML, manual `• ` / `- ` / `1. ` lists, `:emoji:` inside `table` `raw_text` cells)
 - A ready-to-open chromeless preview URL (`previewUrl`)
 
 Fix all hard errors and `mrkdwn` warnings before posting to Slack.
@@ -43,6 +43,7 @@ https://unblocklabs-ai.github.io/slack-block-kit-builder/?preview=1&theme=light&
 ## High-frequency Slack Block Kit rules
 
 - `mrkdwn` uses `*bold*`, `_italic_`, `~strike~`, and `<https://example.com|label>` — **never** `**bold**`, `[label](url)`, or `### Heading`.
+- Never fake bulleted or numbered lists with `• `, `- `, or `1. ` inside `mrkdwn` text (`section`, `section.fields`, or `context`) — Slack `mrkdwn` has no hanging-indent lists. Use a `rich_text` block with `rich_text_list` (`style: "bullet"` or `"ordered"`) instead (or a `markdown` block in messages).
 - `header` blocks require `plain_text` (max 150 chars), never `mrkdwn`.
 - `mrkdwn` text objects cannot include `"emoji": true`.
 - `table` `raw_text` cells do **not** parse `:emoji:` shortcodes — use Unicode emojis (`🟢`) or a `rich_text` emoji cell.

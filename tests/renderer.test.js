@@ -38,6 +38,50 @@ test('renders table and rich_text blocks', () => {
   });
   assert.match(rawEmojiTable, /:large_green_circle:/);
   assert.doesNotMatch(rawEmojiTable, /🟢/, 'table raw_text cells must not parse :emoji: shortcodes');
+
+  const offsetOrdered = renderPayload({
+    blocks: [
+      {
+        type: 'rich_text',
+        elements: [
+          {
+            type: 'rich_text_list',
+            style: 'ordered',
+            offset: 4,
+            elements: [
+              { type: 'rich_text_section', elements: [{ type: 'text', text: 'Fifth item' }] }
+            ]
+          },
+          {
+            type: 'rich_text_list',
+            style: 'ordered',
+            offset: 0,
+            elements: [
+              { type: 'rich_text_section', elements: [{ type: 'text', text: 'Zero offset' }] }
+            ]
+          },
+          {
+            type: 'rich_text_list',
+            style: 'ordered',
+            offset: -2,
+            elements: [
+              { type: 'rich_text_section', elements: [{ type: 'text', text: 'Negative offset' }] }
+            ]
+          },
+          {
+            type: 'rich_text_list',
+            style: 'bullet',
+            offset: 4,
+            elements: [
+              { type: 'rich_text_section', elements: [{ type: 'text', text: 'Bullet ignores offset' }] }
+            ]
+          }
+        ]
+      }
+    ]
+  });
+  assert.match(offsetOrdered, /<ol[^>]*start="5"[^>]*>/);
+  assert.equal((offsetOrdered.match(/start="/g) || []).length, 1);
 });
 
 test('renders legacy attachments with color bar', () => {
