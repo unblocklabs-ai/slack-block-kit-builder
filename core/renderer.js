@@ -98,6 +98,11 @@ function renderRichTextElement(el) {
     case 'rich_text_list': {
       const tag = el.style === 'ordered' ? 'ol' : 'ul';
       const indent = Math.max(0, Math.min(8, Number(el.indent || 0)));
+      const offsetNum = Number(el.offset);
+      const startAttr =
+        el.style === 'ordered' && Number.isInteger(offsetNum) && offsetNum > 0
+          ? ` start="${offsetNum + 1}"`
+          : '';
       const borderClass = el.border ? ' sk-rt-border' : '';
       const liHtml = items
         .map((sub) => {
@@ -107,7 +112,7 @@ function renderRichTextElement(el) {
           return `<li>${inner}</li>`;
         })
         .join('');
-      return `<${tag} class="sk-rt-list${borderClass}" style="--sk-indent:${indent}">${liHtml}</${tag}>`;
+      return `<${tag} class="sk-rt-list${borderClass}"${startAttr} style="--sk-indent:${indent}">${liHtml}</${tag}>`;
     }
 
     case 'rich_text_preformatted': {

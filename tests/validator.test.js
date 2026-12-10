@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { validatePayload } from '../core/validator.js';
 import { EXAMPLES } from '../core/examples.js';
 
-test('all valid curated examples pass validation with zero errors', () => {
+test('all valid curated examples pass validation with zero errors and zero warnings', () => {
   for (const ex of EXAMPLES) {
     if (ex.id === 'broken-agent-demo') continue;
     const report = validatePayload(ex.payload);
     assert.equal(report.valid, true, `Expected ${ex.id} to be valid, got: ${JSON.stringify(report.errors)}`);
     assert.equal(report.counts.errors, 0);
+    assert.equal(report.counts.warnings, 0, `Expected ${ex.id} to have zero warnings, got: ${JSON.stringify(report.warnings)}`);
   }
 });
 
@@ -27,6 +28,7 @@ test('broken-agent-demo catches expected schema errors and LLM mrkdwn warnings',
   assert.ok(warnCodes.has('MRKDWN_HEADING'));
   assert.ok(warnCodes.has('MRKDWN_DOUBLE_TILDE'));
   assert.ok(warnCodes.has('MRKDWN_HTML_TAG'));
+  assert.ok(warnCodes.has('MRKDWN_MANUAL_LIST'));
   assert.ok(!warnCodes.has('MISSING_FALLBACK_TEXT'), 'Pure blocks payload should not warn on missing fallback text');
 
   const envelopeReport = validatePayload({
@@ -106,4 +108,98 @@ test('validator warns on :emoji: shortcodes inside table raw_text cells', () => 
   });
   assert.equal(report.valid, true);
   assert.ok(report.warnings.some((w) => w.code === 'TABLE_RAW_TEXT_EMOJI_SHORTCODE'));
+});
+
+test('validator warns on manual bulleted and numbered lists in mrkdwn without false positives', () => {
+  const casesThatWarn = [
+    'Highlights:\n• First item\n• Second item',
+    '• Single unicode bullet item',
+    '•\u00A0Bullet with non-breaking space',
+    '- Alpha\n- Beta',
+    '  - Indented alpha\n  - Indented beta',
+    '*- Bold alpha*\n*- Bold beta*',
+    '_- Italic alpha_\n_- Italic beta_',
+    '~- Strike alpha~\n~- Strike beta~',
+    '- `alpha`\n- `beta`',
+    '- ```alpha\nmore```\n- ```beta\nmore```',
+    '* One\n* Two',
+    '1. First step\n2. Second step',
+    '1. `alpha`\n2. `beta`',
+    '1. Parent\n  - Child',
+    '*1. Will it bounce back?*\nNo.\n\n*2. Will I miss a reply?*\nNo.'
+  ];
+
+  for (const text of casesThatWarn) {
+    const report = validatePayload({
+      blocks: [{ type: 'section', text: { type: 'mrkdwn', text } }]
+    });
+    assert.equal(report.valid, true);
+    assert.ok(
+      report.warnings.some((w) => w.code === 'MRKDWN_MANUAL_LIST'),
+      `Expected MRKDWN_MANUAL_LIST for: ${JSON.stringify(text)}`
+    );
+  }
+
+  const casesThatDoNotWarn = [
+    'Checked by *Deploy Agent* • <#C01OPS|ops-deploys> • Today',
+    '`status` • healthy',
+    '```ok``` • healthy',
+    '```first\nlast``` • healthy',
+    '```first\nlast``` - tail\n- Signature',
+    'Error rate dropped -5% vs last week.',
+    'Keep *bold* words clean without spaces after asterisks.',
+    '- Single trailing signature line',
+    '2026. Year one summary\n2027. Year two summary',
+    'Example:\n```\n- item one\n- item two\n• bullet\n```'
+  ];
+
+  for (const text of casesThatDoNotWarn) {
+    const report = validatePayload({
+      blocks: [{ type: 'section', text: { type: 'mrkdwn', text } }]
+    });
+    assert.equal(report.valid, true);
+    assert.ok(
+      !report.warnings.some((w) => w.code === 'MRKDWN_MANUAL_LIST'),
+      `Did not expect MRKDWN_MANUAL_LIST for: ${JSON.stringify(text)}`
+    );
+  }
+
+  // Context blocks: a single leading bullet element is a common separator, not a list
+  const contextSeparator = validatePayload({
+    blocks: [
+      {
+        type: 'context',
+        elements: [
+          { type: 'mrkdwn', text: 'Synced' },
+          { type: 'mrkdwn', text: '• 5m ago' }
+        ]
+      }
+    ]
+  });
+  assert.equal(contextSeparator.warnings.length, 0);
+
+  // Context blocks & section.fields with multi-line lists DO warn with tailored hints
+  const contextList = validatePayload({
+    blocks: [
+      {
+        type: 'context',
+        elements: [{ type: 'mrkdwn', text: '• Item A\n• Item B' }]
+      }
+    ]
+  });
+  const ctxWarn = contextList.warnings.find((w) => w.code === 'MRKDWN_MANUAL_LIST');
+  assert.ok(ctxWarn);
+  assert.match(ctxWarn.hint, /out of "context"/);
+
+  const fieldList = validatePayload({
+    blocks: [
+      {
+        type: 'section',
+        fields: [{ type: 'mrkdwn', text: '- Alpha\n- Beta' }]
+      }
+    ]
+  });
+  const fieldWarn = fieldList.warnings.find((w) => w.code === 'MRKDWN_MANUAL_LIST');
+  assert.ok(fieldWarn);
+  assert.match(fieldWarn.hint, /out of "section\.fields"/);
 });

@@ -121,7 +121,21 @@ function stripCodeFromMrkdwn(text) {
     .replace(/`[^`\n]+`/g, ' ');
 }
 
-function lintMrkdwnText(text, path, warnings) {
+/**
+ * Mask code fences and inline code while preserving line boundaries and
+ * non-whitespace presence, so line-oriented lint rules neither drop
+ * code-only list items (`- \`alpha\``) nor shift inline bullets (`\`x\` • y`)
+ * to the apparent start of a line.
+ */
+function maskCodeForLineLint(text) {
+  return text
+    .replace(/```[\s\S]*?```/g, (match) =>
+      match.replace(/[^\r\n]+/g, 'CODE')
+    )
+    .replace(/`[^`\n]+`/g, 'CODE');
+}
+
+function lintMrkdwnText(text, path, warnings, { blockType = 'section' } = {}) {
   if (typeof text !== 'string') return;
 
   // Unclosed code fence
@@ -196,6 +210,40 @@ function lintMrkdwnText(text, path, warnings) {
       hint: 'Use Slack\'s native "table" block or wrap an ASCII table in ```...```.'
     });
   }
+
+  // Manual bullet or numbered list inside mrkdwn (Slack mrkdwn has no native hanging-indent lists)
+  const lines = maskCodeForLineLint(text).split(/\r?\n/);
+  const unicodeBulletLines = lines.filter((line) =>
+    /^[ \t\u00A0]*[*_~]?[•◦▪▫][ \t\u00A0]+\S/.test(line)
+  );
+  const asciiBulletLines = lines.filter((line) =>
+    /^[ \t\u00A0]*(?:[*_~]?-[ \t\u00A0]+\S|[_~]?\*[ \t\u00A0]+\S)/.test(line)
+  );
+  const orderedListLines = lines.filter((line) =>
+    /^[ \t\u00A0]*[*_~]?\d{1,3}[.)][ \t\u00A0]+\S/.test(line)
+  );
+  const totalListLines =
+    unicodeBulletLines.length + asciiBulletLines.length + orderedListLines.length;
+  // In context blocks, a single leading "• 5m ago" element is often an inline separator,
+  // so require 2+ list lines there; elsewhere a lone Unicode bullet line already signals a fake list.
+  const hasManualList =
+    blockType === 'context'
+      ? totalListLines >= 2
+      : unicodeBulletLines.length >= 1 || totalListLines >= 2;
+  if (hasManualList) {
+    const hint =
+      blockType === 'context'
+        ? 'Move multi-line lists out of "context" into a separate "rich_text" block with "rich_text_list" (style: "bullet" or "ordered").'
+        : blockType === 'section_field'
+          ? 'Move multi-line lists out of "section.fields" into a separate "rich_text" block with "rich_text_list" (style: "bullet" or "ordered").'
+          : 'Use a "rich_text" block with "rich_text_list" (style: "bullet" or "ordered") for native Slack lists (or a "markdown" block in messages).';
+    warnings.push({
+      code: 'MRKDWN_MANUAL_LIST',
+      path,
+      message: 'Found manual bullet or numbered list inside mrkdwn; Slack mrkdwn has no native hanging-indent lists.',
+      hint
+    });
+  }
 }
 
 function lintPlainText(text, path, warnings) {
@@ -228,7 +276,11 @@ export function inferSurface(payload, explicitSurface = 'auto') {
   return 'message';
 }
 
-function validateTextObject(obj, path, { requiredType, maxLength, allowEmpty = false, errors, warnings }) {
+function validateTextObject(
+  obj,
+  path,
+  { requiredType, maxLength, allowEmpty = false, blockType = 'section', errors, warnings }
+) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
     errors.push({
       code: 'INVALID_TEXT_OBJECT',
@@ -300,7 +352,7 @@ function validateTextObject(obj, path, { requiredType, maxLength, allowEmpty = f
   }
 
   if (obj.type === 'mrkdwn') {
-    lintMrkdwnText(obj.text, `${path}.text`, warnings);
+    lintMrkdwnText(obj.text, `${path}.text`, warnings, { blockType });
   } else if (obj.type === 'plain_text') {
     lintPlainText(obj.text, `${path}.text`, warnings);
   }
@@ -551,6 +603,7 @@ function validateBlock(block, path, { surface, blockIds, actionIds, state, error
           block.fields.forEach((field, i) => {
             validateTextObject(field, `${path}.fields[${i}]`, {
               maxLength: 2000,
+              blockType: 'section_field',
               errors,
               warnings
             });
@@ -599,7 +652,12 @@ function validateBlock(block, path, { surface, blockIds, actionIds, state, error
           if (el?.type === 'image') {
             validateElement(el, elPath, { actionIds, errors, warnings });
           } else if (el?.type === 'mrkdwn' || el?.type === 'plain_text') {
-            validateTextObject(el, elPath, { maxLength: 3000, errors, warnings });
+            validateTextObject(el, elPath, {
+              maxLength: 3000,
+              blockType: 'context',
+              errors,
+              warnings
+            });
           } else {
             errors.push({
               code: 'INVALID_CONTEXT_ELEMENT',

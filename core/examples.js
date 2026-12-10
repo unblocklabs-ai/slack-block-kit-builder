@@ -312,11 +312,49 @@ export const EXAMPLES = [
         },
         { type: 'divider' },
         {
-          type: 'section',
-          text: {
-            type: 'mrkdwn',
-            text: '*Active Automations*\n• :large_green_circle: *PR Review Watcher* — 4 open PRs\n• :large_green_circle: *Daily Cost Digest* — next run 09:00 UTC\n• :large_yellow_circle: *Staging Cleaner* — waiting on approval'
-          }
+          type: 'rich_text',
+          elements: [
+            {
+              type: 'rich_text_section',
+              elements: [
+                { type: 'text', text: 'Active Automations', style: { bold: true } }
+              ]
+            },
+            {
+              type: 'rich_text_list',
+              style: 'bullet',
+              indent: 0,
+              elements: [
+                {
+                  type: 'rich_text_section',
+                  elements: [
+                    { type: 'emoji', name: 'large_green_circle' },
+                    { type: 'text', text: ' ' },
+                    { type: 'text', text: 'PR Review Watcher', style: { bold: true } },
+                    { type: 'text', text: ' — 4 open PRs' }
+                  ]
+                },
+                {
+                  type: 'rich_text_section',
+                  elements: [
+                    { type: 'emoji', name: 'large_green_circle' },
+                    { type: 'text', text: ' ' },
+                    { type: 'text', text: 'Daily Cost Digest', style: { bold: true } },
+                    { type: 'text', text: ' — next run 09:00 UTC' }
+                  ]
+                },
+                {
+                  type: 'rich_text_section',
+                  elements: [
+                    { type: 'emoji', name: 'large_yellow_circle' },
+                    { type: 'text', text: ' ' },
+                    { type: 'text', text: 'Staging Cleaner', style: { bold: true } },
+                    { type: 'text', text: ' — waiting on approval' }
+                  ]
+                }
+              ]
+            }
+          ]
         },
         {
           type: 'context',
@@ -343,7 +381,7 @@ export const EXAMPLES = [
           type: 'section',
           text: {
             type: 'mrkdwn',
-            text: '### Release Notes\nWe shipped **zero-downtime deploys**! Read the [full changelog](https://example.com/changelog) or ~~rollback~~ if needed.\n<br>Contact ops for help.'
+            text: '### Release Notes\nWe shipped **zero-downtime deploys**! Read the [full changelog](https://example.com/changelog) or ~~rollback~~ if needed.\n• Faster builds\n• Cleaner logs\n<br>Contact ops for help.'
           }
         },
         {
