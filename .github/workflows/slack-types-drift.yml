@@ -14,10 +14,10 @@ jobs:
   check-slack-types:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Check drift against @slack/types@latest
         id: drift
@@ -34,7 +34,7 @@ jobs:
 
       - name: Open or update drift issue when new Slack types appear
         if: steps.drift.outputs.exit_code == '2'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const fs = require('node:fs');
