@@ -381,6 +381,21 @@ function bindEvents() {
 
   // Simulated Slack interaction feedback when clicking preview controls
   els.previewRoot.addEventListener('click', (e) => {
+    const toggleBtn = e.target.closest('[data-sk-toggle="expand"]');
+    if (toggleBtn) {
+      const wrap = toggleBtn.closest('[data-sk-collapsible]');
+      if (!wrap) return;
+      const collapsedView = wrap.querySelector('.sk-section-collapsed-view');
+      const expandedView = wrap.querySelector('.sk-section-expanded-view');
+      const isExpanded = wrap.classList.toggle('is-expanded');
+      wrap.classList.toggle('is-collapsed', !isExpanded);
+      if (collapsedView) collapsedView.hidden = isExpanded;
+      if (expandedView) expandedView.hidden = !isExpanded;
+      toggleBtn.textContent = isExpanded ? 'Show less' : 'Show more';
+      toggleBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+      return;
+    }
+
     const el = e.target.closest('[data-action-id]');
     if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
       return;
