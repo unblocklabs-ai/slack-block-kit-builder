@@ -12,13 +12,13 @@ This project is a drop-in, client-side replacement that runs 100% statically wit
 
 ## Features
 
-- **Drop-in Slack URL hash compatibility** — swap the hostname from `https://app.slack.com/block-kit-builder/#<url-encoded-json>` to `https://unblocklabs-ai.github.io/slack-block-kit-builder/#<url-encoded-json>`. Also supports gzip-compressed `#gz=<base64url>` hashes for large payloads.
+- **Drop-in Slack URL hash compatibility** — swap the hostname from `https://app.slack.com/block-kit-builder/#<url-encoded-json>` to `https://unblocklabs-ai.github.io/slack-block-kit-builder/#<url-encoded-json>`. Also supports gzip-compressed `#gz=<base64url>` hashes for large payloads. Fragments must be encoded with `encodeURIComponent` (`#%7B...%7D`) or `#gz=`; partially encoded or browser-normalized raw JSON fragments (e.g. `#{%22text%22:...}`) are intentionally rejected with `INVALID_HASH` to avoid corrupting literal `%` sequences in URLs and text.
 - **Chromeless agent screenshot mode (`?preview=1`)** — hides the editor and chrome so browser-capable agents capture pure Slack pixels without wasting vision tokens.
-- **Schema validator + LLM/agent `mrkdwn` linter** — catches both hard Slack API rejections (block/char limits, `mrkdwn` in `header`, `emoji` on `mrkdwn`, duplicate `action_id`/`block_id`, missing `alt_text`) and classic LLM formatting bugs (`**bold**`, `[label](url)`, `### Heading`, `~~strike~~`, raw HTML, pipe tables, and manual `• ` / `- ` / `1. ` lists inside `mrkdwn`).
-- **Machine-readable DOM report** — every render updates `<script id="blockkit-report" type="application/json">`, `window.__BLOCKKIT_REPORT__`, and `data-valid` / `data-error-count` / `data-warning-count` / `data-ready` attributes on `<html>`.
+- **Schema validator + LLM/agent `mrkdwn` linter** — catches both hard Slack API rejections (block/char limits, `mrkdwn` in `header`, `emoji` on `mrkdwn`, duplicate `action_id`/`block_id`, missing `alt_text`) and classic LLM formatting bugs (`**bold**`, `[label](url)`, `### Heading`, `~~strike~~`, raw HTML, pipe tables, manual `• ` / `- ` / `1. ` lists inside `mrkdwn`, single `*text*` in `markdown` blocks, and suspicious bold-shaped italics).
+- **Machine-readable DOM report** — every render updates `<script id="blockkit-report" type="application/json">`, `window.__BLOCKKIT_REPORT__`, and `data-valid` / `data-error-count` / `data-warning-count` / `data-bold-count` / `data-italic-count` / `data-ready` attributes on `<html>`.
 - **Three Slack surfaces** — `message` (including legacy `attachments[]`), `modal`, and `home` (App Home), with `light`/`dark` themes and `desktop`/`mobile` widths.
 - **Broad block coverage** — `header`, `section` (`text`, `fields`, `accessory`), `divider`, `context`, `actions`, `image`, `input`, `rich_text`, `table`, `markdown`, `video`, `file`, and `call`.
-- **One-click "Open in Slack"** — forwards the exact `#<json>` hash to Slack's official Block Kit Builder when a human wants to cross-check.
+- **One-click "Open in Slack"** — forwards a normalized Block Kit `#<json>` hash to Slack's official Block Kit Builder (stripping `chat.postMessage` envelope keys, converting short top-level `text` into an expanded `section` block, and disabling itself with an explanation when a legacy payload cannot be represented losslessly).
 
 ## Agent usage
 
@@ -44,7 +44,7 @@ Query parameters:
 ```js
 await page.waitForSelector('html[data-ready="true"]');
 const report = await page.evaluate(() => window.__BLOCKKIT_REPORT__);
-// { valid, surface, theme, width, counts: { blocks, attachments, errors, warnings }, errors: [...], warnings: [...] }
+// { valid, surface, theme, width, counts: { blocks, attachments, errors, warnings }, formatting: { bold, italic, italicSamples }, errors: [...], warnings: [...] }
 await page.locator('#slack-preview-root').screenshot({ path: 'slack-preview.png' });
 ```
 
@@ -58,7 +58,7 @@ node skills/slack-block-kit/scripts/validate.mjs payload.json
 echo '{"blocks":[{"type":"header","text":{"type":"plain_text","text":"Hi"}}]}' | node skills/slack-block-kit/scripts/validate.mjs
 ```
 
-It prints structured JSON with hard Slack API schema errors (exit code `2`), LLM `mrkdwn` warnings, and a ready-to-open `?preview=1#...` link.
+It prints structured JSON with hard Slack API schema errors (exit code `2`), rendered `formatting` counts (`bold`, `italic`, `italicSamples` — full canonical message content counted once, including text below a collapsible section's "Show more" fold), LLM `mrkdwn` / `markdown` warnings, and a ready-to-open `?preview=1#...` link.
 
 ## Slack API Drift Watcher
 
@@ -80,6 +80,7 @@ npm run serve     # serves on http://localhost:8787
 index.html        # Builder UI + chromeless ?preview=1 entry
 app.js            # Client controller, URL hash sync, DOM report bridge
 core/
+  html-entities.js # Complete WHATWG HTML5 named entity map for CommonMark decoding
   mrkdwn.js       # XSS-safe Slack mrkdwn + standard markdown renderer
   validator.js    # Structural Slack schema validator + LLM mrkdwn linter
   renderer.js     # Pure HTML renderer for Message, Modal, and App Home
