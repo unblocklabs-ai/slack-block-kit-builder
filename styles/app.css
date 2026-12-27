@@ -131,6 +131,21 @@ body {
   border-color: var(--ui-accent-hover);
 }
 
+.tool-btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tool-btn[aria-disabled='true']:hover {
+  background: var(--ui-panel-2);
+  border-color: var(--ui-border-strong);
+}
+
+.tool-btn-accent[aria-disabled='true']:hover {
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+}
+
 .tool-actions {
   display: flex;
   align-items: center;
@@ -360,6 +375,11 @@ body.is-resizing-diagnostics {
 .badge-warn {
   background: var(--ui-warn-bg);
   color: var(--ui-warn);
+}
+
+.badge-meta {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ui-muted);
 }
 
 .diagnostics-list {

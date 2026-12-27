@@ -4,6 +4,8 @@
  * plus optional gzip compression (`#gz=<base64url>`) for large payloads.
  */
 
+import { hasAutoLinkedBareUrl } from './mrkdwn.js';
+
 export function encodeSlackHash(payloadOrString) {
   const json =
     typeof payloadOrString === 'string'
@@ -33,6 +35,8 @@ const SLACK_BUILDER_DISALLOWED_MESSAGE_KEYS = new Set([
  * Normalize a payload for Slack's official Block Kit Builder web app, which
  * rejects chat.postMessage envelope properties (like top-level "text" or "channel")
  * with `invalid additional property`.
+ * Returns `null` when visible top-level text cannot be represented losslessly
+ * (over 3,000 characters, or plain text containing auto-linked URLs).
  */
 export function normalizeForOfficialSlackBuilder(payloadOrString) {
   let obj = payloadOrString;
@@ -49,30 +53,133 @@ export function normalizeForOfficialSlackBuilder(payloadOrString) {
   if (obj.type === 'modal' || obj.type === 'home') {
     return obj;
   }
-  if (!Array.isArray(obj.blocks) && !Array.isArray(obj.attachments)) {
+  const hasVisibleText = typeof obj.text === 'string' && obj.text.length > 0;
+  if (!Array.isArray(obj.blocks) && !Array.isArray(obj.attachments) && !hasVisibleText) {
     return obj;
   }
+  const hasNonEmptyBlocks = Array.isArray(obj.blocks) && obj.blocks.length > 0;
+  const synthesizeTextBlock = !hasNonEmptyBlocks && hasVisibleText;
   const cleaned = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (!SLACK_BUILDER_DISALLOWED_MESSAGE_KEYS.has(key)) {
-      cleaned[key] = value;
+  if (synthesizeTextBlock) {
+    if (obj.text.length > 3000) {
+      return null;
     }
+    const useMrkdwn = obj.mrkdwn !== false && obj.parse !== 'full';
+    const autoLink = obj.parse !== 'none';
+    if (!useMrkdwn && autoLink && hasAutoLinkedBareUrl(obj.text)) {
+      return null;
+    }
+    cleaned.blocks = [
+      {
+        type: 'section',
+        expand: true,
+        text: useMrkdwn
+          ? {
+              type: 'mrkdwn',
+              text: obj.text,
+              ...(obj.parse === 'none' ? { verbatim: true } : {})
+            }
+          : {
+              type: 'plain_text',
+              text: obj.text,
+              emoji: false
+            }
+      }
+    ];
+  }
+  for (const [key, value] of Object.entries(obj)) {
+    if (SLACK_BUILDER_DISALLOWED_MESSAGE_KEYS.has(key)) continue;
+    if (synthesizeTextBlock && key === 'blocks') continue;
+    cleaned[key] = value;
   }
   return cleaned;
 }
 
+const OFFICIAL_BUILDER_UNSUPPORTED_REASON =
+  "Slack's official Block Kit Builder cannot faithfully reproduce top-level text over 3,000 characters or plain text with auto-linked URLs; use Preview ↗ instead.";
+
 export function buildOfficialSlackBuilderUrl(payloadOrString) {
   const normalized = normalizeForOfficialSlackBuilder(payloadOrString);
+  if (normalized === null) return null;
   return `https://app.slack.com/block-kit-builder/${encodeSlackHash(normalized)}`;
 }
 
-export function buildPreviewUrl(payload, baseUrl) {
+export function buildShareState(payload) {
   if (!payload || typeof payload !== 'object') return null;
   try {
-    const normalized = normalizeForOfficialSlackBuilder(payload);
+    const compact = JSON.stringify(payload);
+    const hash = encodeSlackHash(compact);
+    const officialBuilderUrl = buildOfficialSlackBuilderUrl(payload);
+    return {
+      compact,
+      hash,
+      officialBuilderUrl,
+      officialBuilderDisabledReason: officialBuilderUrl ? null : OFFICIAL_BUILDER_UNSUPPORTED_REASON
+    };
+  } catch {
+    return null;
+  }
+}
+
+const PREVIEW_ENVELOPE_KEYS = new Set([
+  'channel',
+  'thread_ts',
+  'username',
+  'icon_emoji',
+  'icon_url',
+  'unfurl_links',
+  'unfurl_media',
+  'reply_broadcast',
+  'metadata',
+  'link_names',
+  'as_user'
+]);
+
+const PREVIEW_DIAGNOSTIC_ENVELOPE_KEYS = new Set([
+  'channel',
+  'thread_ts',
+  'username',
+  'unfurl_links'
+]);
+
+const PREVIEW_FALLBACK_TEXT_KEYS = new Set(['text', 'mrkdwn', 'parse']);
+
+function normalizeForPreview(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return payload;
+  }
+  if (payload.type === 'modal' || payload.type === 'home') {
+    return payload;
+  }
+  const hasBlocks = Array.isArray(payload.blocks) && payload.blocks.length > 0;
+  const hasFallbackText = typeof payload.text === 'string' && payload.text.trim() !== '';
+  const preserveDiagnosticEnvelope = hasBlocks && !hasFallbackText;
+  const cleaned = {};
+  for (const [key, value] of Object.entries(payload)) {
+    if (PREVIEW_ENVELOPE_KEYS.has(key)) {
+      if (preserveDiagnosticEnvelope && PREVIEW_DIAGNOSTIC_ENVELOPE_KEYS.has(key)) {
+        cleaned[key] = value;
+      }
+      continue;
+    }
+    if (hasBlocks && PREVIEW_FALLBACK_TEXT_KEYS.has(key)) continue;
+    cleaned[key] = value;
+  }
+  return cleaned;
+}
+
+export function buildPreviewUrl(payload, baseUrl, { surface = 'auto' } = {}) {
+  if (!payload || typeof payload !== 'object') return null;
+  try {
+    const normalized = normalizeForPreview(payload);
     const hash = encodeSlackHash(normalized);
     if (hash.length > 8000) return null;
-    return `${baseUrl}?preview=1${hash}`;
+    const params = new URLSearchParams();
+    params.set('preview', '1');
+    if (['message', 'modal', 'home'].includes(surface)) {
+      params.set('surface', surface);
+    }
+    return `${baseUrl}?${params.toString()}${hash}`;
   } catch {
     return null;
   }
@@ -119,6 +226,8 @@ export async function encodeCompressedHash(payloadOrString) {
   return `#gz=${bytesToBase64Url(new Uint8Array(buffer))}`;
 }
 
+const STRICT_URI_COMPONENT_RE = /^(?:[A-Za-z0-9\-_.!~*'()]|%[0-9A-Fa-f]{2})+$/;
+
 export async function decodeHash(hash) {
   if (!hash || hash === '#') return null;
   const raw = hash.startsWith('#') ? hash.slice(1) : hash;
@@ -135,12 +244,33 @@ export async function decodeHash(hash) {
     return await new Response(stream).text();
   }
 
-  // Slack's builder encodes the JSON with encodeURIComponent; also tolerate raw JSON
-  try {
-    return decodeURIComponent(raw);
-  } catch {
+  // Unencoded fragments without "%" need no URI decoding (preserves raw JSON verbatim
+  // and lets the validator report syntax/depth errors directly).
+  if (!raw.includes('%')) {
     return raw;
   }
+
+  // Slack's builder encodes JSON with encodeURIComponent (`#%7B...%7D`), which only emits
+  // ECMA-262 uriUnescaped characters plus `%XX` escapes. Any fragment containing `%`
+  // alongside characters that `encodeURIComponent` escapes (such as `{`, `}`, `:`, `/`,
+  // `"`, `,`, or whitespace) is either direct unencoded raw JSON (containing literal `%`
+  // like `50%` or `%2F`) or a partially encoded fragment whose `%` escapes are
+  // ambiguous/lossy. Browser-pasted raw JSON fragments normalized by browsers to
+  // `#{%22...%22}` are intentionally rejected as `INVALID_HASH` to avoid silently altering
+  // percent escapes inside URLs and text; accept only verbatim valid raw JSON.
+  if (!STRICT_URI_COMPONENT_RE.test(raw)) {
+    try {
+      JSON.parse(raw);
+      return raw;
+    } catch {
+      throw new Error(
+        'URL hash contains partially encoded or malformed raw JSON; encode the payload with encodeURIComponent (#%7B...) or #gz= compression.'
+      );
+    }
+  }
+
+  // Slack-compatible percent-encoded JSON (`#%7B...%7D`)
+  return decodeURIComponent(raw);
 }
 
 export function parseQueryOptions(search = '') {

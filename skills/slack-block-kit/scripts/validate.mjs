@@ -40,22 +40,23 @@ async function main() {
 
   const raw = filePath ? fs.readFileSync(filePath, 'utf8') : await readStdin();
   const report = validatePayload(raw, { surface });
-  const previewUrl = report.payload ? buildPreviewUrl(report.payload, PREVIEW_BASE) : null;
+  const previewUrl = report.payload ? buildPreviewUrl(report.payload, PREVIEW_BASE, { surface }) : null;
 
   const output = {
     valid: report.valid,
     surface: report.surface,
     counts: report.counts,
+    formatting: report.formatting,
     errors: report.errors,
     warnings: report.warnings,
     previewUrl
   };
 
-  console.log(JSON.stringify(output, null, 2));
-  process.exit(report.valid ? 0 : 2);
+  process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
+  process.exitCode = report.valid ? 0 : 2;
 }
 
 main().catch((err) => {
   console.error(err.message);
-  process.exit(1);
+  process.exitCode = 1;
 });

@@ -488,6 +488,18 @@
   padding: 6px 10px;
 }
 
+.sk-select-multi {
+  height: auto;
+  min-height: 28px;
+  max-height: 112px;
+  padding: 3px 6px;
+}
+
+.sk-input-block .sk-select-multi {
+  height: auto;
+  min-height: 36px;
+}
+
 .sk-control-full {
   width: 100%;
 }
@@ -743,6 +755,17 @@
 .sk-list {
   margin: 4px 0;
   padding-left: calc(22px + var(--sk-indent, 0) * 18px);
+}
+
+.sk-task-item {
+  list-style: none;
+  margin-left: -18px;
+}
+
+.sk-task-checkbox {
+  margin: 0 6px 0 0;
+  vertical-align: middle;
+  accent-color: var(--sk-link);
 }
 
 .sk-rt-border {

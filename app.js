@@ -2,7 +2,7 @@ import { EXAMPLES } from './core/examples.js';
 import { escapeHtml } from './core/mrkdwn.js';
 import { renderPayload } from './core/renderer.js';
 import {
-  buildOfficialSlackBuilderUrl,
+  buildShareState,
   decodeHash,
   encodeCompressedHash,
   encodeSlackHash,
@@ -12,7 +12,8 @@ import { validatePayload } from './core/validator.js';
 
 const state = {
   ...parseQueryOptions(window.location.search),
-  jsonText: ''
+  jsonText: '',
+  hashDecodeError: null
 };
 
 const els = {
@@ -92,6 +93,11 @@ function renderDiagnostics(report) {
   if (warnings.length > 0) {
     badges.push(
       `<span class="badge badge-warn">${warnings.length} warning${warnings.length === 1 ? '' : 's'}</span>`
+    );
+  }
+  if (report.formatting.bold > 0 || report.formatting.italic > 0) {
+    badges.push(
+      `<span class="badge badge-meta" title="Rendered emphasis counts">${report.formatting.bold} bold · ${report.formatting.italic} italic</span>`
     );
   }
   els.statusBadges.innerHTML = badges.join('');
@@ -180,41 +186,104 @@ function wireBrokenImages(root) {
   });
 }
 
+const DEFAULT_OPEN_SLACK_TITLE =
+  els.btnOpenSlack?.getAttribute('title') ||
+  "Open this payload in Slack's official Block Kit Builder (normalized for Slack Builder compatibility)";
+const DEFAULT_PREVIEW_LINK_TITLE =
+  els.btnPreviewLink?.getAttribute('title') ||
+  'Open chromeless preview for screenshots & agents';
+
 let hashTimer = null;
-function scheduleUrlSync(payload) {
-  if (state.preview) return;
+let urlSyncSeq = 0;
+let hashLoadSeq = 0;
+let hasLoadedPayload = false;
+let hasRenderedState = false;
+function scheduleUrlSync(share, seq) {
+  if (state.preview || !share || share.hash.length > 16000) return;
   clearTimeout(hashTimer);
+  const expectedHash = window.location.hash;
   hashTimer = setTimeout(() => {
+    if (seq !== urlSyncSeq || window.location.hash !== expectedHash) return;
     try {
-      const target = payload ? JSON.stringify(payload) : els.editor.value.trim();
-      const hash = encodeSlackHash(target);
-      updateActionLinks(target, hash);
-      if (hash.length <= 16000) {
-        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${hash}`);
-      }
+      updateActionLinks(share);
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${window.location.search}${share.hash}`
+      );
     } catch {
       // Ignore invalid intermediate states while typing
     }
   }, 180);
 }
 
-function updateActionLinks(compactJson, hash) {
-  els.btnOpenSlack.href = buildOfficialSlackBuilderUrl(compactJson);
+function disableOpenSlackLink(reason = DEFAULT_OPEN_SLACK_TITLE) {
+  els.btnOpenSlack.href = '';
+  els.btnOpenSlack.removeAttribute('href');
+  els.btnOpenSlack.setAttribute('aria-disabled', 'true');
+  els.btnOpenSlack.setAttribute('tabindex', '0');
+  els.btnOpenSlack.setAttribute('title', reason);
+}
+
+function clearActionLinks() {
+  disableOpenSlackLink('Fix JSON syntax or nesting errors to open in Slack.');
+  els.btnPreviewLink.href = '';
+  els.btnPreviewLink.removeAttribute('href');
+  els.btnPreviewLink.setAttribute('aria-disabled', 'true');
+  els.btnPreviewLink.setAttribute('tabindex', '0');
+  els.btnPreviewLink.setAttribute(
+    'title',
+    'Fix JSON syntax or nesting errors to open chromeless preview.'
+  );
+}
+
+function updateActionLinks(share) {
+  if (share.officialBuilderUrl) {
+    els.btnOpenSlack.href = share.officialBuilderUrl;
+    els.btnOpenSlack.setAttribute('href', share.officialBuilderUrl);
+    els.btnOpenSlack.removeAttribute('aria-disabled');
+    els.btnOpenSlack.removeAttribute('tabindex');
+    els.btnOpenSlack.setAttribute('title', DEFAULT_OPEN_SLACK_TITLE);
+  } else {
+    disableOpenSlackLink(share.officialBuilderDisabledReason || DEFAULT_OPEN_SLACK_TITLE);
+  }
   const previewParams = new URLSearchParams();
   previewParams.set('preview', '1');
   if (state.theme !== 'light') previewParams.set('theme', state.theme);
   if (state.surface !== 'auto') previewParams.set('surface', state.surface);
   if (state.width !== 'desktop') previewParams.set('width', state.width);
-  els.btnPreviewLink.href = `${window.location.pathname}?${previewParams.toString()}${hash}`;
+  const previewHref = `${window.location.pathname}?${previewParams.toString()}${share.hash}`;
+  els.btnPreviewLink.href = previewHref;
+  els.btnPreviewLink.setAttribute('href', previewHref);
+  els.btnPreviewLink.removeAttribute('aria-disabled');
+  els.btnPreviewLink.removeAttribute('tabindex');
+  els.btnPreviewLink.setAttribute('title', DEFAULT_PREVIEW_LINK_TITLE);
 }
 
-function updateAll({ syncHash = true } = {}) {
+function updateAll({ syncHash = true, cancelPendingSync = false } = {}) {
   const raw = els.editor.value;
   state.jsonText = raw;
   updateLineNumbers();
   syncToolbarState();
 
-  const report = validatePayload(raw, { surface: state.surface });
+  const report = state.hashDecodeError
+    ? {
+        valid: false,
+        surface: state.surface === 'auto' ? 'message' : state.surface,
+        counts: { blocks: 0, attachments: 0, errors: 1, warnings: 0 },
+        formatting: { bold: 0, italic: 0, italicSamples: [] },
+        errors: [
+          {
+            code: 'INVALID_HASH',
+            path: '$',
+            message: `Failed to decode payload from URL hash: ${state.hashDecodeError}`,
+            hint: 'Check that the shared URL was not truncated or corrupted.'
+          }
+        ],
+        warnings: [],
+        payload: null
+      }
+    : validatePayload(raw, { surface: state.surface });
 
   // Publish machine-readable report for browser-capable agents
   const publicReport = {
@@ -223,6 +292,7 @@ function updateAll({ syncHash = true } = {}) {
     theme: state.theme,
     width: state.width,
     counts: report.counts,
+    formatting: report.formatting,
     errors: report.errors,
     warnings: report.warnings
   };
@@ -232,15 +302,36 @@ function updateAll({ syncHash = true } = {}) {
   document.documentElement.dataset.valid = String(report.valid);
   document.documentElement.dataset.errorCount = String(report.counts.errors);
   document.documentElement.dataset.warningCount = String(report.counts.warnings);
+  document.documentElement.dataset.boldCount = String(report.formatting.bold);
+  document.documentElement.dataset.italicCount = String(report.formatting.italic);
   document.documentElement.dataset.surface = report.surface;
 
   renderDiagnostics(report);
 
+  if (syncHash) {
+    hashLoadSeq += 1;
+  }
   if (report.payload) {
-    const compact = JSON.stringify(report.payload);
-    const hash = encodeSlackHash(compact);
-    updateActionLinks(compact, hash);
-    if (syncHash) scheduleUrlSync(report.payload);
+    const share = buildShareState(report.payload);
+    if (share) {
+      updateActionLinks(share);
+      if (syncHash) {
+        clearTimeout(hashTimer);
+        const mySeq = ++urlSyncSeq;
+        scheduleUrlSync(share, mySeq);
+      } else if (cancelPendingSync) {
+        clearTimeout(hashTimer);
+        urlSyncSeq += 1;
+      }
+    } else {
+      clearTimeout(hashTimer);
+      urlSyncSeq += 1;
+      clearActionLinks();
+    }
+  } else {
+    clearTimeout(hashTimer);
+    urlSyncSeq += 1;
+    clearActionLinks();
   }
 
   if (report.valid && report.payload) {
@@ -256,6 +347,8 @@ function updateAll({ syncHash = true } = {}) {
   }
 
   document.documentElement.dataset.ready = 'true';
+  hasRenderedState = true;
+  return report;
 }
 
 function populateTemplates() {
@@ -273,10 +366,22 @@ function populateTemplates() {
   });
 }
 
-function loadPayloadObject(obj, templateId = '') {
+function defaultExampleForSurface(surface) {
+  if (surface === 'modal') {
+    return EXAMPLES.find((e) => e.payload?.type === 'modal') || EXAMPLES[0];
+  }
+  if (surface === 'home') {
+    return EXAMPLES.find((e) => e.payload?.type === 'home') || EXAMPLES[0];
+  }
+  return EXAMPLES[0];
+}
+
+function loadPayloadObject(obj, templateId = '', { syncHash = true } = {}) {
+  state.hashDecodeError = null;
   els.editor.value = JSON.stringify(obj, null, 2);
   if (templateId) els.templateSelect.value = templateId;
-  updateAll({ syncHash: true });
+  hasLoadedPayload = true;
+  updateAll({ syncHash, cancelPendingSync: !syncHash });
 }
 
 function bindEvents() {
@@ -289,7 +394,9 @@ function bindEvents() {
   });
 
   els.editor.addEventListener('input', () => {
+    state.hashDecodeError = null;
     els.templateSelect.value = '';
+    hasLoadedPayload = true;
     updateAll({ syncHash: true });
   });
 
@@ -304,6 +411,8 @@ function bindEvents() {
       const start = els.editor.selectionStart;
       const end = els.editor.selectionEnd;
       els.editor.setRangeText('  ', start, end, 'end');
+      state.hashDecodeError = null;
+      hasLoadedPayload = true;
       updateAll({ syncHash: true });
     } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
       e.preventDefault();
@@ -325,8 +434,10 @@ function bindEvents() {
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
     const text = await file.text();
+    state.hashDecodeError = null;
     els.editor.value = text;
     els.templateSelect.value = '';
+    hasLoadedPayload = true;
     updateAll({ syncHash: true });
     showToast(`Loaded ${file.name}`);
   });
@@ -334,25 +445,51 @@ function bindEvents() {
   document.querySelectorAll('[data-surface]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.surface = btn.dataset.surface;
-      updateAll({ syncHash: false });
+      if (hasRenderedState) {
+        updateAll({ syncHash: false });
+      } else {
+        syncToolbarState();
+      }
     });
   });
 
   document.querySelectorAll('[data-width]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.width = btn.dataset.width;
-      updateAll({ syncHash: false });
+      if (hasRenderedState) {
+        updateAll({ syncHash: false });
+      } else {
+        syncToolbarState();
+      }
     });
   });
 
   document.querySelectorAll('[data-theme-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.theme = btn.dataset.themeBtn;
-      updateAll({ syncHash: false });
+      if (hasRenderedState) {
+        updateAll({ syncHash: false });
+      } else {
+        syncToolbarState();
+      }
     });
   });
 
   els.btnFormat.addEventListener('click', formatEditorJson);
+
+  for (const linkEl of [els.btnOpenSlack, els.btnPreviewLink]) {
+    const showDisabledReason = (e) => {
+      if (linkEl.getAttribute('aria-disabled') !== 'true') return;
+      e.preventDefault();
+      showToast(linkEl.getAttribute('title') || 'This link is unavailable for the current payload.');
+    };
+    linkEl.addEventListener('click', showDisabledReason);
+    linkEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        showDisabledReason(e);
+      }
+    });
+  }
 
   els.btnCopyJson.addEventListener('click', async () => {
     try {
@@ -409,11 +546,35 @@ function bindEvents() {
   els.previewRoot.addEventListener('change', (e) => {
     const el = e.target.closest('[data-action-id]');
     if (!el) return;
-    showToast(`Input changed: ${el.dataset.actionId} = ${el.value}`);
+    let displayVal;
+    if (el.tagName === 'SELECT' && el.multiple) {
+      const selected = Array.from(el.selectedOptions || el.options || [])
+        .filter((opt) => opt.selected && !opt.disabled)
+        .map((opt) => opt.value);
+      displayVal = selected.length > 0 ? selected.join(', ') : '(none)';
+    } else if (el.tagName === 'INPUT' && el.type === 'checkbox') {
+      const group = typeof el.closest === 'function' ? el.closest('.sk-choices') : null;
+      const boxes = group ? Array.from(group.querySelectorAll('input[type="checkbox"]')) : [el];
+      const checked = boxes.filter((cb) => cb.checked).map((cb) => cb.value);
+      displayVal = checked.length > 0 ? checked.join(', ') : '(none)';
+    } else {
+      displayVal = el.value;
+    }
+    showToast(`Input changed: ${el.dataset.actionId} = ${displayVal}`);
   });
 
-  window.addEventListener('hashchange', () => {
-    loadFromHash();
+  window.addEventListener('hashchange', async () => {
+    const seqBefore = hashLoadSeq + 1;
+    const loaded = await loadFromHash();
+    if (
+      !loaded &&
+      !hasLoadedPayload &&
+      hashLoadSeq === seqBefore &&
+      (!window.location.hash || window.location.hash === '#')
+    ) {
+      const fallback = defaultExampleForSurface(state.surface);
+      loadPayloadObject(fallback.payload, fallback.id, { syncHash: false });
+    }
   });
 
   bindDiagnosticsResizer();
@@ -521,10 +682,69 @@ function bindDiagnosticsResizer() {
   });
 }
 
+const MAX_PRETTY_PRINT_DEPTH = 24;
+const MAX_PRETTY_PRINT_NODES = 4000;
+const MAX_PRETTY_PRINT_INPUT_CHARS = 100000;
+
+function canPrettyPrintJson(root) {
+  if (!root || typeof root !== 'object') return true;
+  const stack = [[root, 0]];
+  let nodes = 0;
+  while (stack.length > 0) {
+    const [cur, depth] = stack.pop();
+    if (depth > MAX_PRETTY_PRINT_DEPTH) return false;
+    nodes += 1;
+    if (nodes > MAX_PRETTY_PRINT_NODES) return false;
+    if (Array.isArray(cur)) {
+      for (let i = 0; i < cur.length; i += 1) {
+        const val = cur[i];
+        if (val && typeof val === 'object') {
+          stack.push([val, depth + 1]);
+        }
+      }
+    } else {
+      for (const key of Object.keys(cur)) {
+        const val = cur[key];
+        if (val && typeof val === 'object') {
+          stack.push([val, depth + 1]);
+        }
+      }
+    }
+  }
+  return true;
+}
+
+function safePrettyPrintJson(rawText) {
+  if (typeof rawText !== 'string' || rawText.length > MAX_PRETTY_PRINT_INPUT_CHARS) {
+    return null;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return null;
+  }
+  if (!canPrettyPrintJson(parsed)) return null;
+  try {
+    return JSON.stringify(parsed, null, 2);
+  } catch {
+    return null;
+  }
+}
+
 function formatEditorJson() {
+  if (state.hashDecodeError) {
+    showToast('Cannot format: failed to decode payload from URL hash');
+    return;
+  }
   try {
     const parsed = JSON.parse(els.editor.value);
+    if (els.editor.value.length > MAX_PRETTY_PRINT_INPUT_CHARS || !canPrettyPrintJson(parsed)) {
+      showToast('Payload is too large or deeply nested to format');
+      return;
+    }
     els.editor.value = JSON.stringify(parsed, null, 2);
+    state.hashDecodeError = null;
     updateAll({ syncHash: true });
     showToast('Formatted JSON');
   } catch (err) {
@@ -533,24 +753,31 @@ function formatEditorJson() {
 }
 
 async function loadFromHash() {
-  if (!window.location.hash || window.location.hash === '#') {
+  const myLoadSeq = ++hashLoadSeq;
+  const targetHash = window.location.hash;
+  clearTimeout(hashTimer);
+  urlSyncSeq += 1;
+  if (!targetHash || targetHash === '#') {
+    state.hashDecodeError = null;
     return false;
   }
   try {
-    const decoded = await decodeHash(window.location.hash);
-    if (!decoded) return false;
-    try {
-      const parsed = JSON.parse(decoded);
-      els.editor.value = JSON.stringify(parsed, null, 2);
-    } catch {
-      els.editor.value = decoded;
-    }
+    const decoded = await decodeHash(targetHash);
+    if (myLoadSeq !== hashLoadSeq || window.location.hash !== targetHash) return false;
+    if (decoded === null || decoded === undefined) return false;
+    state.hashDecodeError = null;
+    els.editor.value = state.preview ? decoded : (safePrettyPrintJson(decoded) ?? decoded);
     els.templateSelect.value = '';
-    updateAll({ syncHash: false });
+    const report = updateAll({ syncHash: false, cancelPendingSync: true });
+    hasLoadedPayload = Boolean(report?.payload);
     return true;
   } catch (err) {
-    els.editor.value = `{"error": ${JSON.stringify(err.message)}}`;
-    updateAll({ syncHash: false });
+    if (myLoadSeq !== hashLoadSeq || window.location.hash !== targetHash) return false;
+    els.editor.value = '';
+    els.templateSelect.value = '';
+    state.hashDecodeError = err?.message || 'Unable to decode payload from URL hash.';
+    hasLoadedPayload = false;
+    updateAll({ syncHash: false, cancelPendingSync: true });
     return true;
   }
 }
@@ -559,9 +786,17 @@ async function init() {
   populateTemplates();
   bindEvents();
 
+  const initSeq = hashLoadSeq + 1;
+  const hadHash = Boolean(window.location.hash && window.location.hash !== '#');
   const loadedFromHash = await loadFromHash();
-  if (!loadedFromHash) {
-    loadPayloadObject(EXAMPLES[0].payload, EXAMPLES[0].id);
+  if (
+    !loadedFromHash &&
+    !hasLoadedPayload &&
+    hashLoadSeq === initSeq &&
+    (!window.location.hash || window.location.hash === '#')
+  ) {
+    const fallback = defaultExampleForSurface(state.surface);
+    loadPayloadObject(fallback.payload, fallback.id, { syncHash: !hadHash });
   }
 }
 
